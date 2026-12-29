@@ -18,6 +18,10 @@ jobs:
       - run: cmake -S . -B build -DEMBER_BUILD_PLUGIN=OFF -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure
+      - name: ASan/UBSan for DSP
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -ISource tests/DspTests.cpp -o dsp-sanitized
+          ./dsp-sanitized
   windows:
     runs-on: windows-2022
     steps:
@@ -26,6 +30,22 @@ jobs:
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
       - run: cmake --build build --config Release --target HarmonicPreamp70_VST3 ember_dsp_tests --parallel 4
       - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Validate VST3 with pluginval v1.0.4
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force validation
+          gh release download v1.0.4 --repo Tracktion/pluginval --pattern '*Windows*.zip' --dir validation
+          if ($LASTEXITCODE -ne 0) { throw 'pluginval download failed' }
+          $archive = Get-ChildItem validation -Filter '*.zip' | Select-Object -First 1
+          Expand-Archive $archive.FullName -DestinationPath validation/pluginval -Force
+          $validator = Get-ChildItem validation/pluginval -Recurse -Filter 'pluginval.exe' | Select-Object -First 1
+          if (!$validator) { throw 'pluginval executable not found' }
+          $bundle = (Resolve-Path 'build/HarmonicPreamp70_artefacts/Release/VST3/Harmonic Preamp 70.vst3').Path
+          $logs = (Resolve-Path validation).Path
+          & $validator.FullName --strictness-level 5 --output-dir $logs --validate $bundle
+          if ($LASTEXITCODE -ne 0) { throw "pluginval failed: $LASTEXITCODE" }
       - name: Package plug-in, license and source
         shell: pwsh
         run: |
@@ -35,9 +55,15 @@ jobs:
           git archive --format=zip --prefix=harmonic-preamp-70/ HEAD -o dist/HP70-corresponding-project-source.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: Harmonic-Preamp-70-Windows-x64-VST3
+          name: HP70-0.3.0-beta-Windows-x64-VST3
           path: dist/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HP70-Windows-validation-logs
+          path: validation/*.txt
+          if-no-files-found: ignore
   macos:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_macos }}
     runs-on: macos-15
@@ -45,32 +71,20 @@ jobs:
       - uses: actions/checkout@v4
       - name: Configure universal binary
         run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-      - run: cmake --build build --config Release --parallel 2
+      - run: cmake --build build --config Release --target HarmonicPreamp70_VST3 HarmonicPreamp70_AU ember_dsp_tests --parallel 4
       - run: ctest --test-dir build -C Release --output-on-failure
-      - name: Check packages and architectures
-        shell: bash
-        run: |
-          root="build/HarmonicPreamp70_artefacts/Release"
-          for bundle in "$root/VST3/Harmonic Preamp 70.vst3" "$root/AU/Harmonic Preamp 70.component"; do
-            test -d "$bundle"
-            binary="$bundle/Contents/MacOS/Harmonic Preamp 70"
-            lipo -archs "$binary"
-            lipo "$binary" -verify_arch arm64 x86_64
-            codesign --force --sign - "$bundle"
-            codesign --verify --deep --strict "$bundle"
-          done
-          # AU is installed into the runner user's folder for Apple's validator.
-          mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
-          cp -R "$root/AU/Harmonic Preamp 70.component" "$HOME/Library/Audio/Plug-Ins/Components/"
-          auval -v aufx Ebln Embr
-      - name: Pack preserving bundle structure
-        shell: bash
-        run: |
-          root="build/HarmonicPreamp70_artefacts/Release"
-          ditto -c -k --sequesterRsrc --keepParent "$root/VST3/Harmonic Preamp 70.vst3" HP70-macOS-Universal-VST3.zip
-          ditto -c -k --sequesterRsrc --keepParent "$root/AU/Harmonic Preamp 70.component" HP70-macOS-Universal-AU.zip
+      - name: Verify architecture and package test bundles
+        run: bash scripts/package-macos.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Harmonic-Preamp-70-macOS-Universal
-          path: HP70-macOS-Universal-*.zip
+          name: HP70-0.3.0-beta-macOS-Universal
+          path: dist/
           if-no-files-found: error
+      - name: Apple Audio Unit validation
+        run: bash scripts/validate-au.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HP70-macOS-validation-logs
+          path: validation/
+          if-no-files-found: ignore

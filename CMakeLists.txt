@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(HarmonicPreamp70 VERSION 0.2.0 LANGUAGES C CXX)
+project(HarmonicPreamp70 VERSION 0.3.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(EMBER_BUILD_PLUGIN "Build the JUCE plug-in" ON)
@@ -26,7 +26,7 @@ if(EMBER_BUILD_PLUGIN)
     list(APPEND formats AU)
   endif()
   juce_add_plugin(HarmonicPreamp70
-    COMPANY_NAME "Harmonic Preamp 70 Open Project"
+    COMPANY_NAME "Saturday Audio Solutions"
     BUNDLE_ID org.harmonicpreamp70.channelstrip
     PLUGIN_MANUFACTURER_CODE Embr
     PLUGIN_CODE Ebln

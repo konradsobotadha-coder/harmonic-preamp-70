@@ -5,6 +5,7 @@
 #include <iomanip>
 #include <iostream>
 #include <random>
+#include <limits>
 #include <vector>
 
 using namespace ember;
@@ -128,6 +129,35 @@ int main() {
         check(v>-0.6f&&v<-.3f,"VU 300 ms settling (VU)",v);
         v=meter.update(ref*ref*96000,96000,96000,48000);
         check(std::abs(v)<0.01f,"VU calibration at -18 dBFS RMS",v);
+    }
+    {
+        auto p=clean(); p.input=24; p.preTrim=18; p.drive=100;
+        auto v=signal(p,1000,0.1f);
+        double g=20*std::log10(spectral(v,1000)/0.1);
+        check(std::abs(g)<.04,"PREAMP OFF bypasses gain and color",g);
+        Engine e; p.preOn=1; e.prepare(48000,p);
+        p.preOn=0; e.setParams(p); float x=0;
+        double amp=0; for(int i=0;i<48000;++i) {
+            x=.1f*std::sin(2*pi*1000*i/48000); e.processFrame(&x,1);
+            if(i>=24000) amp=std::max(amp,double(std::abs(x)));
+        }
+        check(std::abs(amp-.1)<.001,"PREAMP automated off settles to unity",amp);
+    }
+    {
+        Params p;p.input=24;p.drive=100;p.reduction=100;p.harmonic=100;p.even=100;p.odd=100;p.output=12;p.bypass=1;
+        Engine e;e.prepare(48000,p);float err=0;
+        for(int i=0;i<512;++i) { float x=i==0?.5f:0.f;e.processFrame(&x,1);err=std::max(err,std::abs(x-(i==Engine::latency?.5f:0.f))); }
+        check(err<1e-7,"Full bypass remains latency aligned",err);
+        p.bypass=0;e.setParams(p);
+        bool finite=true;for(int i=0;i<48000;++i){float x=.1f*std::sin(2*pi*1000*i/48000);e.processFrame(&x,1);finite=finite&&std::isfinite(x);}
+        check(finite,"Bypass automation remains finite");
+    }
+    {
+        const float nan=std::numeric_limits<float>::quiet_NaN(),inf=std::numeric_limits<float>::infinity();
+        Params bad; bad.input=nan;bad.lf=inf;bad.hf=-999999;bad.drive=inf;bad.harmonic=nan;bad.reduction=99999;
+        Engine e;e.prepare(48000,bad);bool finite=true;float mx=0;
+        for(int i=0;i<48000;++i){if(i==12000){bad.lmg=nan;bad.odd=-inf;bad.makeup=inf;e.setParams(bad);}float x[2]{i==0?nan:.1f,i==0?inf:-.1f};e.processFrame(x,2);for(auto v:x){finite=finite&&std::isfinite(v);mx=std::max(mx,std::abs(v));}}
+        check(finite&&mx<64,"Non-finite host inputs/state contained",mx);
     }
     {
         Params p;p.drive=65;p.reduction=50;p.harmonic=85;p.even=60;p.odd=65;

@@ -35,6 +35,7 @@ private:
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<Switch>> switches;
     juce::ComboBox theme, meterMode;
+    std::unique_ptr<juce::Drawable> logo;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> themeAttachment, meterAttachment;
     bool lastCel=false;
     float in=-90,out=-90,gr=0,vuIn=-60,vuOut=-60;

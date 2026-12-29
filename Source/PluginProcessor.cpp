@@ -77,15 +77,16 @@ void EmberProcessor::render(juce::AudioBuffer<float>& b,bool hostBypassed) {
         for(int c=0;c<channels;++c) { ptr[c][i]=frame[c];out=std::max(out,std::abs(frame[c]));outEnergy+=double(frame[c])*frame[c]; }
     }
     // Time-consistent meter fall, audio-rate state not accessed from UI.
-    const float fall=18.f*float(b.getNumSamples()/getSampleRate());
+    const double rate=std::max(1.0,getSampleRate());
+    const float fall=18.f*float(b.getNumSamples()/rate);
     auto update=[&](std::atomic<float>& meter,float level) {
         meter.store(std::max(ember::toDb(level),meter.load(std::memory_order_relaxed)-fall),std::memory_order_relaxed);
     };
     update(inputMeter,in); update(outputMeter,out);
     // RMS/VU-style display. 0 VU = -18 dBFS RMS, ~300 ms settling.
     const int count=b.getNumSamples()*channels;
-    inputVU.store(inputBallistics.update(inEnergy,count,b.getNumSamples(),getSampleRate()),std::memory_order_relaxed);
-    outputVU.store(outputBallistics.update(outEnergy,count,b.getNumSamples(),getSampleRate()),std::memory_order_relaxed);
+    inputVU.store(inputBallistics.update(inEnergy,count,b.getNumSamples(),rate),std::memory_order_relaxed);
+    outputVU.store(outputBallistics.update(outEnergy,count,b.getNumSamples(),rate),std::memory_order_relaxed);
     gainReduction.store(engine.reductionDb()*(1.f-p.bypass),std::memory_order_relaxed);
 }
 void EmberProcessor::getStateInformation(juce::MemoryBlock& block) {

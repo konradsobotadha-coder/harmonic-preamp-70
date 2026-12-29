@@ -21,6 +21,22 @@ struct Params {
     float mix=100, output=0, bypass=0;
 };
 
+// Host parameters should already obey these limits. Validate also restored or malformed state
+// so a NaN/Inf or out-of-range value cannot poison persistent filter state.
+inline Params bounded(Params p) {
+    const Params defaults{};
+    auto f=[](float v,float lo,float hi,float fallback) { return std::isfinite(v)?clamp(v,lo,hi):fallback; };
+#define HP_BOUND(id,lo,hi) p.id=f(p.id,lo,hi,defaults.id)
+    HP_BOUND(input,-24,24); HP_BOUND(drive,0,100); HP_BOUND(preTrim,-18,18); HP_BOUND(preOn,0,1);
+    HP_BOUND(lf,35,350); HP_BOUND(lg,-15,15); HP_BOUND(lmf,150,3000); HP_BOUND(lmg,-15,15);
+    HP_BOUND(hmf,700,9000); HP_BOUND(hmg,-15,15); HP_BOUND(hf,3000,18000); HP_BOUND(hg,-15,15); HP_BOUND(eqOn,0,1);
+    HP_BOUND(reduction,0,100); HP_BOUND(makeup,-12,24); HP_BOUND(limit,0,1); HP_BOUND(sc,20,350); HP_BOUND(compOn,0,1);
+    HP_BOUND(even,0,100); HP_BOUND(odd,0,100); HP_BOUND(harmonic,0,100); HP_BOUND(harmOn,0,1);
+    HP_BOUND(mix,0,100); HP_BOUND(output,-24,12); HP_BOUND(bypass,0,1);
+#undef HP_BOUND
+    return p;
+}
+
 // RMS-based VU display ballistics: nominal 0 VU = -18 dBFS RMS.
 struct VuMeter {
     double power=0;
@@ -121,9 +137,9 @@ class Engine {
 public:
     static constexpr int latency=Oversampler::latency;
     void prepare(double sampleRate, const Params& initial={}) {
-        fs=float(std::max(8000.0,sampleRate))*Oversampler::factor;
+        fs=float(std::isfinite(sampleRate)?std::clamp(sampleRate,8000.0,768000.0):48000.0)*Oversampler::factor;
         os.prepare(); channel={}; dry={}; dryIndex=0;
-        p=target=initial; smooth=pole(0.018f,fs); fastAttack=pole(0.010f,fs);
+        p=target=bounded(initial); smooth=std::pow(pole(0.018f,fs),32.f); fastAttack=pole(0.010f,fs);
         fastRelease=pole(0.065f,fs); slowAttack=pole(0.40f,fs);
         slowReleaseShort=pole(1.0f,fs); slowReleaseLong=pole(7.5f,fs);
         detectorAttack=pole(0.0015f,fs); detectorRelease=pole(0.045f,fs);
@@ -131,7 +147,7 @@ public:
         colorPole=pole(1.f/(2*pi*18000.f),fs);
         fast=tail=detector=gr=0; tick=0; configure();
     }
-    void setParams(const Params& next) { target=next; }
+    void setParams(const Params& next) { target=bounded(next); }
     float reductionDb() const { return gr; }
     void processFrame(float* samples, int channels) {
         channels=std::clamp(channels,1,2);
@@ -220,7 +236,7 @@ private:
     }
     bool stepParams() {
         bool changed=false;
-        const float a=std::pow(smooth,32.f);
+        const float a=smooth;
 #define EMBER_SMOOTH(v) if(p.v!=target.v) { changed=true; const float next=slew(p.v,target.v,a); p.v=(std::abs(p.v-target.v)<1.e-4f || next==p.v)?target.v:next; }
         EMBER_SMOOTH(input); EMBER_SMOOTH(drive); EMBER_SMOOTH(preTrim); EMBER_SMOOTH(preOn);
         EMBER_SMOOTH(lf); EMBER_SMOOTH(lg); EMBER_SMOOTH(lmf); EMBER_SMOOTH(lmg);
@@ -232,7 +248,7 @@ private:
         return changed;
     }
     void configure() {
-        inputGain=db(p.input);
+        inputGain=db(p.input*clamp(p.preOn,0,1));
         preGain=db(p.preTrim*clamp(p.preOn,0,1));
         const float d=clamp(p.drive*0.01f,0,1);
         preWet=d*clamp(p.preOn,0,1);

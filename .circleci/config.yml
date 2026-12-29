@@ -24,33 +24,17 @@ jobs:
           name: Run DSP tests
           command: ctest --test-dir build -C Release --output-on-failure
       - run:
-          name: Check architectures, sign and validate Audio Unit
-          command: |
-            root="build/HarmonicPreamp70_artefacts/Release"
-            for bundle in "$root/VST3/Harmonic Preamp 70.vst3" "$root/AU/Harmonic Preamp 70.component"; do
-              test -d "$bundle" || { echo "Missing bundle: $bundle"; find build -name "*.vst3" -o -name "*.component"; exit 1; }
-              binary="$bundle/Contents/MacOS/Harmonic Preamp 70"
-              lipo -archs "$binary"
-              lipo "$binary" -verify_arch arm64 x86_64
-              codesign --force --sign - "$bundle"
-              codesign --verify --deep --strict "$bundle"
-            done
-            mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
-            cp -R "$root/AU/Harmonic Preamp 70.component" "$HOME/Library/Audio/Plug-Ins/Components/"
-            killall AudioComponentRegistrar 2>/dev/null || true
-            auval -v aufx Ebln Embr
-      - run:
-          name: Archive validated bundles
-          command: |
-            root="build/HarmonicPreamp70_artefacts/Release"
-            mkdir -p dist
-            ditto -c -k --sequesterRsrc --keepParent "$root/VST3/Harmonic Preamp 70.vst3" dist/HP70-macOS-Universal-VST3.zip
-            ditto -c -k --sequesterRsrc --keepParent "$root/AU/Harmonic Preamp 70.component" dist/HP70-macOS-Universal-AU.zip
-            cp LICENSE README.md dist/
-            git archive --format=zip --prefix=harmonic-preamp-70/ HEAD > dist/HP70-corresponding-project-source.zip
+          name: Verify architecture and package test bundles
+          command: bash scripts/package-macos.sh
       - store_artifacts:
           path: dist
-          destination: HP70-macOS
+          destination: HP70-macOS-0.3.0-beta
+      - run:
+          name: Apple Audio Unit validation
+          command: bash scripts/validate-au.sh
+      - store_artifacts:
+          path: validation
+          destination: validation
 workflows:
   macos-fallback:
     when: << pipeline.parameters.run_macos >>
