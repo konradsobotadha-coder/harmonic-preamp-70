@@ -42,4 +42,4 @@ A publicly viewable patent is **not** necessarily a license to practice an inven
 - Limit uses a high compression ratio, not a brickwall limiter; levels can exceed full scale.
 - The FIR oversampling path has small near-Nyquist response differences relative to dry. Tests confirm 18 kHz response at 48 kHz is very close to flat, not universal transparency at every rate.
 - Fixed 4× oversampling; no low-resource switch yet, no numerical double-processing host path, no true-peak meter.
-- No pluginval results yet. GUI is an implemented concept, not yet validated in a running DAW.
+- No pluginval results yet. The redesigned GUI features the same geometry in two shading styles; it has not yet been validated in a running DAW. The displayed VU response is an RMS-based visual approximation, not an instrument certification.

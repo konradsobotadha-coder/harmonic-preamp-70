@@ -28,7 +28,9 @@ APVTS::ParameterLayout EmberProcessor::makeLayout() {
     f("mix","Wet Mix",0,100,100,.1f,"%"); f("output","Output",-24,12,0,.1f,"dB");
     b("bypass","Bypass",false);
     l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("theme",1),"Panel",
-        juce::StringArray{"Hardware","Cel Shading"},0));
+        juce::StringArray{"Hardware","Cel Shading"},1));
+    l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("meterMode",1),"Meter Source",
+        juce::StringArray{"OUT VU","IN VU","GAIN RED."},0));
     return l;
 }
 EmberProcessor::EmberProcessor() :
@@ -50,6 +52,7 @@ void EmberProcessor::prepareToPlay(double fs,int) {
     engine.prepare(fs,readParams());
     setLatencySamples(ember::Engine::latency);
     inputMeter.store(-90); outputMeter.store(-90); gainReduction.store(0);
+    inputVU.store(-60); outputVU.store(-60); inputBallistics.reset();outputBallistics.reset();
 }
 bool EmberProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
     auto o=l.getMainOutputChannelSet();
@@ -66,12 +69,12 @@ void EmberProcessor::render(juce::AudioBuffer<float>& b,bool hostBypassed) {
     auto p=readParams(); if(hostBypassed) p.bypass=1;
     engine.setParams(p);
     float* ptr[2]{b.getWritePointer(0),channels>1?b.getWritePointer(1):nullptr};
-    float in=0,out=0;
+    float in=0,out=0; double inEnergy=0,outEnergy=0;
     for(int i=0;i<b.getNumSamples();++i) {
         float frame[2]{};
-        for(int c=0;c<channels;++c) { frame[c]=ptr[c][i];in=std::max(in,std::abs(ember::sane(frame[c]))); }
+        for(int c=0;c<channels;++c) { frame[c]=ptr[c][i];const float clean=ember::sane(frame[c]); in=std::max(in,std::abs(clean)); inEnergy+=double(clean)*clean; }
         engine.processFrame(frame,channels);
-        for(int c=0;c<channels;++c) { ptr[c][i]=frame[c];out=std::max(out,std::abs(frame[c])); }
+        for(int c=0;c<channels;++c) { ptr[c][i]=frame[c];out=std::max(out,std::abs(frame[c]));outEnergy+=double(frame[c])*frame[c]; }
     }
     // Time-consistent meter fall, audio-rate state not accessed from UI.
     const float fall=18.f*float(b.getNumSamples()/getSampleRate());
@@ -79,6 +82,10 @@ void EmberProcessor::render(juce::AudioBuffer<float>& b,bool hostBypassed) {
         meter.store(std::max(ember::toDb(level),meter.load(std::memory_order_relaxed)-fall),std::memory_order_relaxed);
     };
     update(inputMeter,in); update(outputMeter,out);
+    // RMS/VU-style display. 0 VU = -18 dBFS RMS, ~300 ms settling.
+    const int count=b.getNumSamples()*channels;
+    inputVU.store(inputBallistics.update(inEnergy,count,b.getNumSamples(),getSampleRate()),std::memory_order_relaxed);
+    outputVU.store(outputBallistics.update(outEnergy,count,b.getNumSamples(),getSampleRate()),std::memory_order_relaxed);
     gainReduction.store(engine.reductionDb()*(1.f-p.bypass),std::memory_order_relaxed);
 }
 void EmberProcessor::getStateInformation(juce::MemoryBlock& block) {

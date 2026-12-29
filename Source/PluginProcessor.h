@@ -30,11 +30,12 @@ public:
         return state.getParameter("bypass");
     }
     juce::AudioProcessorValueTreeState state;
-    std::atomic<float> inputMeter{-90}, outputMeter{-90}, gainReduction{0};
+    std::atomic<float> inputMeter{-90}, outputMeter{-90}, gainReduction{0}, inputVU{-60}, outputVU{-60};
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout();
     ember::Params readParams() const;
     void render(juce::AudioBuffer<float>&, bool hostBypassed);
     ember::Engine engine;
+    ember::VuMeter inputBallistics, outputBallistics;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EmberProcessor)
 };

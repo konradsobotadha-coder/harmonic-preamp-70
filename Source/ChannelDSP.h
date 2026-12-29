@@ -21,6 +21,18 @@ struct Params {
     float mix=100, output=0, bypass=0;
 };
 
+// RMS-based VU display ballistics: nominal 0 VU = -18 dBFS RMS.
+struct VuMeter {
+    double power=0;
+    void reset() { power=0; }
+    float update(double energy,int count,int frames,double fs) {
+        if(count>0 && fs>0) {
+            const double a=std::exp(-double(frames)/(0.1303*fs));
+            power=a*power+(1.0-a)*energy/count;
+        }
+        return float(10*std::log10(std::max(power,1.e-12))+18);
+    }
+};
 struct OnePole {
     float z=0;
     float low(float x, float a) { z = (1.f-a)*x+a*z; return z; }

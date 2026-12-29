@@ -123,6 +123,13 @@ int main() {
         check(ok,"Finite automation 44.1/48/96/192k",peak);
     }
     {
+        VuMeter meter; const double ref=std::pow(10.,-18./20.);
+        float v=meter.update(ref*ref*14400,14400,14400,48000);
+        check(v>-0.6f&&v<-.3f,"VU 300 ms settling (VU)",v);
+        v=meter.update(ref*ref*96000,96000,96000,48000);
+        check(std::abs(v)<0.01f,"VU calibration at -18 dBFS RMS",v);
+    }
+    {
         Params p;p.drive=65;p.reduction=50;p.harmonic=85;p.even=60;p.odd=65;
         Engine e;e.prepare(48000,p);auto start=std::chrono::steady_clock::now();
         for(int i=0;i<480000;++i) {float x[2]{.4f*std::sin(2*pi*440*i/48000),.3f};e.processFrame(x,2);}

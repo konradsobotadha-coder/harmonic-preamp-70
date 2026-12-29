@@ -28,8 +28,10 @@ jobs:
           command: |
             root="build/HarmonicPreamp70_artefacts/Release"
             for bundle in "$root/VST3/Harmonic Preamp 70.vst3" "$root/AU/Harmonic Preamp 70.component"; do
-              test -d "$bundle"
-              lipo -verify_arch arm64 x86_64 "$bundle/Contents/MacOS/Harmonic Preamp 70"
+              test -d "$bundle" || { echo "Missing bundle: $bundle"; find build -name "*.vst3" -o -name "*.component"; exit 1; }
+              binary="$bundle/Contents/MacOS/Harmonic Preamp 70"
+              lipo -archs "$binary"
+              lipo "$binary" -verify_arch arm64 x86_64
               codesign --force --sign - "$bundle"
               codesign --verify --deep --strict "$bundle"
             done

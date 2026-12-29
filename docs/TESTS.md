@@ -19,9 +19,11 @@ PASS Opto release tail after 2.1 s (dB)    4.33139
 PASS Limit gives greater reduction (dB)    30.66335
 PASS Linked stereo gain stays matched      0.00000
 PASS Finite automation 44.1/48/96/192k     64.00000
-INFO DSP throughput: 10.81465x real time, stereo 48 kHz on this host
+PASS VU 300 ms settling (VU)               -0.45767
+PASS VU calibration at -18 dBFS RMS        -0.00000
+INFO DSP throughput: 10.37332x real time, stereo 48 kHz on this host
 ```
 
 This benchmark is a rough single-thread throughput measurement, not a DAW CPU report. Host performance, compiler and sample rate affect results. Extreme settings in the stress test can exceed digital full scale; the finite-value ceiling is defensive numerical protection, not an audio limiter.
 
-The plug-in wrapper, native UI, Windows VST3, macOS VST3 and macOS AU were not compiled or validated locally: this environment lacks the SDKs and its network could not retrieve JUCE. The CI workflow is provided to test actual platform packaging.
+The plug-in is not built locally because this environment lacks the platform SDKs. The 0.1.0 Windows VST3 CI build succeeded and generated a downloadable artifact; macOS universal VST3 and AU compiled on CircleCI but the architecture verification command failed before packaging. The 0.2.0 UI and VU changes require a new platform build. DAW listening and GUI inspection remain outstanding.
