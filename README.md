@@ -40,6 +40,10 @@ The images above are design previews, not screenshots of a compiled plug-in. The
 
 The build uses C++17, CMake 3.22+ and JUCE 8.0.12 (AGPL option). GitHub Actions builds on Windows and macOS and uploads build artifacts; inspect the latest successful run on the **Actions** tab. This alpha has not yet been compiled or host-validated on Windows/macOS at initial source submission. No signing certificates or notarization credentials are included.
 
+### Optional CircleCI fallback (macOS)
+
+The opt-in `.circleci/config.yml` builds universal VST3 and AU using Xcode 16.4.0 on an M4 Pro macOS runner. It is disabled on normal pipelines. Connect this repository in CircleCI and trigger the pipeline with boolean parameter `run_macos: true` only if a macOS runner is unavailable via GitHub. Verify the account's plan and credit availability first: this resource class may consume paid credits. See [CircleCI macOS executor documentation](https://circleci.com/docs/guides/execute/using-macos/).
+
 ### Local build
 
 Install Git, CMake and Visual Studio 2022 with Desktop development with C++ (Windows) or Xcode with command line tools (macOS). Internet access is needed for the pinned JUCE dependency.

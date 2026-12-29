@@ -1,0 +1,56 @@
+version: 2.1
+# Opt-in fallback only. Avoid consuming macOS credits on normal pushes.
+parameters:
+  run_macos:
+    type: boolean
+    default: false
+jobs:
+  macos-universal:
+    macos:
+      xcode: "16.4.0"
+    resource_class: m4pro.medium
+    steps:
+      - checkout
+      - run:
+          name: Configure CMake
+          command: |
+            if ! command -v cmake >/dev/null; then brew install cmake; fi
+            cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+      - run:
+          name: Build universal VST3 and AU
+          command: cmake --build build --config Release --target HarmonicPreamp70_VST3 HarmonicPreamp70_AU ember_dsp_tests --parallel 4
+          no_output_timeout: 30m
+      - run:
+          name: Run DSP tests
+          command: ctest --test-dir build -C Release --output-on-failure
+      - run:
+          name: Check architectures, sign and validate Audio Unit
+          command: |
+            root="build/HarmonicPreamp70_artefacts/Release"
+            for bundle in "$root/VST3/Harmonic Preamp 70.vst3" "$root/AU/Harmonic Preamp 70.component"; do
+              test -d "$bundle"
+              lipo -verify_arch arm64 x86_64 "$bundle/Contents/MacOS/Harmonic Preamp 70"
+              codesign --force --sign - "$bundle"
+              codesign --verify --deep --strict "$bundle"
+            done
+            mkdir -p "$HOME/Library/Audio/Plug-Ins/Components"
+            cp -R "$root/AU/Harmonic Preamp 70.component" "$HOME/Library/Audio/Plug-Ins/Components/"
+            killall AudioComponentRegistrar 2>/dev/null || true
+            auval -v aufx Ebln Embr
+      - run:
+          name: Archive validated bundles
+          command: |
+            root="build/HarmonicPreamp70_artefacts/Release"
+            mkdir -p dist
+            ditto -c -k --sequesterRsrc --keepParent "$root/VST3/Harmonic Preamp 70.vst3" dist/HP70-macOS-Universal-VST3.zip
+            ditto -c -k --sequesterRsrc --keepParent "$root/AU/Harmonic Preamp 70.component" dist/HP70-macOS-Universal-AU.zip
+            cp LICENSE README.md dist/
+            git archive --format=zip --prefix=harmonic-preamp-70/ HEAD > dist/HP70-corresponding-project-source.zip
+      - store_artifacts:
+          path: dist
+          destination: HP70-macOS
+workflows:
+  macos-fallback:
+    when: << pipeline.parameters.run_macos >>
+    jobs:
+      - macos-universal

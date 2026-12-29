@@ -75,6 +75,14 @@ int main() {
         check(std::abs(mean)<1e-4,"Odd mode no steady DC",mean);
     }
     {
+        auto p=clean();p.harmOn=1;p.harmonic=100;p.even=100;
+        auto v=signal(p,17000,0.3f);
+        const double alias=20*std::log10(std::max(1e-12,spectral(v,14000))/spectral(v,17000));
+        check(alias<-60,"17 kHz H2 alias rejection (dBc)",alias);
+        double mean=0;for(int i=24000;i<48000;++i) mean+=v[i]/24000.0;
+        check(std::abs(mean)<1e-4,"Even mode no steady DC",mean);
+    }
+    {
         auto p=clean();p.compOn=1;p.reduction=75;Engine e;e.prepare(48000,p);
         for(int i=0;i<48000*3;++i) {
             float s[2]{.7f*std::sin(2*pi*1000*i/48000),.2f*std::sin(2*pi*1000*i/48000)};
