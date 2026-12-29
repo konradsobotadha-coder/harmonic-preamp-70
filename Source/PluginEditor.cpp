@@ -190,6 +190,15 @@ void EmberEditor::PanelLook::drawToggleButton(Graphics& g,ToggleButton& b,bool h
         g.setColour(active?Colour(0xfffca51b):Colour(0xff303840));g.fillEllipse(btn.reduced(5));
         g.setColour(active?Colour(0xffffe0a1):Colour(0xff68737c));g.fillEllipse(btn.reduced(10).translated(-2,-2));
         g.setColour(contour);g.drawEllipse(btn.reduced(5),2);
+        // Separate pilot lamp indicates the parameter state, not the amount of gain correction.
+        const auto lamp=Rectangle<float>(cx+30.f,cy-7.f,14.f,14.f);
+        g.setColour(contour);g.fillEllipse(lamp.expanded(3.f).translated(1.f,2.f));
+        g.setColour(Colour(0xff9a895f));g.fillEllipse(lamp.expanded(1.7f));
+        g.setColour(contour);g.drawEllipse(lamp.expanded(1.7f),1.6f);
+        g.setColour(active?Colour(0xff48d36b):Colour(0xff303c37));g.fillEllipse(lamp);
+        g.setColour(active?Colour(0xffddffc7):Colour(0xff5d685f));
+        g.fillEllipse(lamp.reduced(4.f).translated(-1.f,-1.f));
+        g.setColour(contour);g.drawEllipse(lamp,1.3f);
         drawText(g,"AGC",bounds.withHeight(18),13,whiteInk,Justification::centred,true);
         drawText(g,active?"ON":"OFF",{cx-25,cy+21,50,13},10.5f,whiteInk,Justification::centred,true);
         if(hover){g.setColour(whiteInk);g.drawEllipse(btn.expanded(3),1.2f);}
@@ -245,7 +254,7 @@ EmberEditor::EmberEditor(EmberProcessor& p):AudioProcessorEditor(&p),processor(p
     addSwitch("compOn","OPTO",{1013,563,68,85});
     addSwitch("harmOn","HARM",{1247,563,68,85});
     addSwitch("bypass","BYPASS",{1640,557,76,94});
-    addSwitch("agc","AGC",{1493,553,84,75});
+    addSwitch("agc","AGC",{1480,553,110,75});
     theme.addItem("Hardware",1);theme.addItem("Cel Shading",2);
     controls.addAndMakeVisible(theme);theme.setBounds(1622,22,146,30);
     themeAttachment=std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(p.state,"theme",theme);
