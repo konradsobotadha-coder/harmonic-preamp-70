@@ -11,7 +11,7 @@ Do not treat this as a certified release or an exact emulation. Test in a spare 
 - Fix: PREAMP OFF now smoothly bypasses input gain as well as color and pre-trim.
 - Safeguard: validate all DSP parameter ranges and nonfinite inputs; bound sample-rate initialization; precompute smoothing coefficient; report a conservative 0.25 s signal tail.
 - Native wide 1820x720 five-module editor, both selectable appearances. Solid navy with thick cel contours, centralized control caps, direct scale mapping, vertical mechanical on/off and COMP/LIMIT toggles, original SAS logo, circular VU. The approved visual direction is implemented programmatically, not a flattened raster mock-up.
-- CI: regression suite, sanitizer test on Linux, pluginval gate on Windows, native arm64 architecture and codesign check on macOS, independent pluginval (VST3) and auval (AU) gates after packaging. The macOS archives are inconclusive until the independent validation log passes.
+- CI: regression suite, sanitizer test on Linux, pluginval gate on Windows, native arm64 architecture and codesign check on macOS, independent pluginval (VST3), native in-process AU load/render smoke test, and auval (AU) gates after packaging. The macOS archives are inconclusive until the independent validation log passes.
 
 ## Test in DAW
 
