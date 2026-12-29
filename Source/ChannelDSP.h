@@ -16,9 +16,10 @@ inline float pole(float seconds, float fs) { return std::exp(-1.f / (seconds * f
 struct Params {
     float input=0, drive=22, preTrim=0, preOn=1;
     float lf=100, lg=0, lmf=450, lmg=0, hmf=2500, hmg=0, hf=10000, hg=0, eqOn=1;
+    float hpFreq=60, hpOn=0, lpFreq=16000, lpOn=0;
     float reduction=0, makeup=0, limit=0, sc=80, compOn=1;
     float even=0, odd=0, harmonic=0, harmOn=1;
-    float mix=100, output=0, bypass=0;
+    float mix=100, output=0, bypass=0, agc=0;
 };
 
 // Host parameters should already obey these limits. Validate also restored or malformed state
@@ -30,9 +31,10 @@ inline Params bounded(Params p) {
     HP_BOUND(input,-24,24); HP_BOUND(drive,0,100); HP_BOUND(preTrim,-18,18); HP_BOUND(preOn,0,1);
     HP_BOUND(lf,35,350); HP_BOUND(lg,-15,15); HP_BOUND(lmf,150,3000); HP_BOUND(lmg,-15,15);
     HP_BOUND(hmf,700,9000); HP_BOUND(hmg,-15,15); HP_BOUND(hf,3000,18000); HP_BOUND(hg,-15,15); HP_BOUND(eqOn,0,1);
+    HP_BOUND(hpFreq,20,500); HP_BOUND(hpOn,0,1); HP_BOUND(lpFreq,2000,20000); HP_BOUND(lpOn,0,1);
     HP_BOUND(reduction,0,100); HP_BOUND(makeup,-12,24); HP_BOUND(limit,0,1); HP_BOUND(sc,20,350); HP_BOUND(compOn,0,1);
     HP_BOUND(even,0,100); HP_BOUND(odd,0,100); HP_BOUND(harmonic,0,100); HP_BOUND(harmOn,0,1);
-    HP_BOUND(mix,0,100); HP_BOUND(output,-24,12); HP_BOUND(bypass,0,1);
+    HP_BOUND(mix,0,100); HP_BOUND(output,-24,12); HP_BOUND(bypass,0,1); HP_BOUND(agc,0,1);
 #undef HP_BOUND
     return p;
 }
@@ -57,13 +59,18 @@ struct OnePole {
 
 struct Biquad {
     double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
-    enum Type { lowShelf, bell, highShelf };
+    enum Type { lowShelf, bell, highShelf, highPass, lowPass };
     void configure(Type type, float freq, float gain, float fs) {
         const double A=std::pow(10.0, double(gain)/40.0);
         const double w=2.0*3.141592653589793*clamp(freq,10.f,fs*0.45f)/fs;
         const double c=std::cos(w), s=std::sin(w);
         double n0,n1,n2,d0,d1,d2;
-        if(type==bell) {
+        if(type==highPass || type==lowPass) {
+            const double al=s/std::sqrt(2.0); // Butterworth 12 dB/octave, Q = 1/sqrt(2)
+            n0=(type==highPass?1+c:1-c)*0.5;
+            n1=(type==highPass?-2:2)*n0; n2=n0;
+            d0=1+al;d1=-2*c;d2=1-al;
+        } else if(type==bell) {
             // Proportional Q: gentle broad corrections, tighter at strong boosts/cuts.
             const float q=0.55f+0.085f*std::abs(gain);
             const double al=s/(2*q);
@@ -90,6 +97,70 @@ struct Biquad {
         double y=b0*x+z1; z1=b1*x-a1*y+z2; z2=b2*x-a2*y; return float(y);
     }
 };
+
+// Gain matching: compare time-aligned input and pre-output mixed signal, using a
+// stable RMS window after control changes. Freeze when calibrated, rather than
+// continuously riding the music. One gain for both channels preserves image.
+class AutoGain {
+public:
+    void prepare(float rate,bool on) {
+        window=std::max(1,int(rate*1.5f));delay=std::max(1,int(rate*.25f));
+        coefficient=1.f-pole(.25f,rate); enabled=on;valid=false;
+        current=goal=1; heldDb=0;count=wait=0;inSum=outSum=0;learning=false;
+        if(enabled)rearm();
+    }
+    void setEnabled(bool on) {
+        if(on==enabled)return;
+        enabled=on;
+        if(on)rearm();else { learning=false;valid=false;heldDb=0;goal=1; }
+    }
+    void rearm() { if(enabled){learning=true;wait=delay;count=0;inSum=outSum=0;} }
+    void restore(float saved,bool immediate=true) {
+        if(!enabled || !std::isfinite(saved))return;
+        heldDb=clamp(saved,-18,18); goal=db(heldDb); if(immediate)current=goal;valid=true;learning=false;
+        count=wait=0;inSum=outSum=0;
+    }
+    void clearEstimate() {heldDb=0;goal=1;valid=false;rearm();}
+    float tick(double inPower,double outPower,bool paused) {
+        if(enabled&&learning&&!paused) {
+            if(wait>0)--wait;
+            else {
+                inSum+=inPower;outSum+=outPower;
+                if(++count>=window) {
+                    const double a=inSum/count,b=outSum/count;
+                    // Never learn from silence or an essentially muted output.
+                    if(a>3.16227766e-6 && b>3.16227766e-8) {
+                        heldDb=clamp(float(10*std::log10(a/b)),-18,18);
+                        goal=db(heldDb);valid=true;learning=false;
+                    }
+                    count=0;inSum=outSum=0;
+                }
+            }
+        }
+        current+=(goal-current)*coefficient;
+        if(std::abs(goal-current)<1.e-6f)current=goal;
+        return current;
+    }
+    float appliedDb() const{return toDb(current);}
+    float savedDb() const{return heldDb;}
+    bool hasEstimate() const{return valid;}
+    bool isLearning() const{return learning;}
+private:
+    bool enabled=false,valid=false,learning=false;
+    int window=1,delay=1,count=0,wait=0;
+    double inSum=0,outSum=0;
+    float coefficient=1,current=1,goal=1,heldDb=0;
+};
+
+inline bool toneControlsChanged(const Params& a,const Params& b) {
+#define HP_CHANGED(id) (a.id!=b.id)
+    return HP_CHANGED(input)||HP_CHANGED(drive)||HP_CHANGED(preTrim)||HP_CHANGED(preOn)||
+        HP_CHANGED(lf)||HP_CHANGED(lg)||HP_CHANGED(lmf)||HP_CHANGED(lmg)||HP_CHANGED(hmf)||HP_CHANGED(hmg)||HP_CHANGED(hf)||HP_CHANGED(hg)||HP_CHANGED(eqOn)||
+        HP_CHANGED(hpFreq)||HP_CHANGED(hpOn)||HP_CHANGED(lpFreq)||HP_CHANGED(lpOn)||
+        HP_CHANGED(reduction)||HP_CHANGED(makeup)||HP_CHANGED(limit)||HP_CHANGED(sc)||HP_CHANGED(compOn)||
+        HP_CHANGED(even)||HP_CHANGED(odd)||HP_CHANGED(harmonic)||HP_CHANGED(harmOn)||HP_CHANGED(mix);
+#undef HP_CHANGED
+}
 
 // Fixed 4x, linear phase: two 129-tap FIRs, each delayed 64 high-rate samples.
 // Decimator evaluated only once per base-rate sample. No heap/locks on audio thread.
@@ -146,8 +217,20 @@ public:
         bassPole=pole(1.f/(2*pi*155.f),fs); dcPole=pole(1.f/(2*pi*8.f),fs);
         colorPole=pole(1.f/(2*pi*18000.f),fs);
         fast=tail=detector=gr=0; tick=0; configure();
+        agc.prepare(fs/Oversampler::factor, target.agc>.5f);
     }
-    void setParams(const Params& next) { target=bounded(next); }
+    void setParams(const Params& next) {
+        const auto v=bounded(next);
+        agc.setEnabled(v.agc>.5f);
+        if(v.agc>.5f && toneControlsChanged(v,target))agc.rearm();
+        target=v;
+    }
+    void restoreAgc(float saved,bool immediate=true){agc.restore(saved,immediate);}
+    void clearAgc(){agc.clearEstimate();}
+    float agcAppliedDb() const{return agc.appliedDb();}
+    float agcSavedDb() const{return agc.savedDb();}
+    bool agcHasEstimate() const{return agc.hasEstimate();}
+    bool agcLearning() const{return agc.isLearning();}
     float reductionDb() const { return gr; }
     void processFrame(float* samples, int channels) {
         channels=std::clamp(channels,1,2);
@@ -176,7 +259,9 @@ public:
                     s.preDc.high(0,dcPole); s.preColor.low(0,colorPole);
                 }
                 y*=preGain;
+                const float hp=s.hp.tick(y); y+=hpWet*(hp-y);
                 for(auto& f:s.eq) y=f.tick(y);
+                const float lp=s.lp.tick(y); y+=lpWet*(lp-y);
                 x[c]=y;
                 float side=s.side.high(y,scPole);
                 peak=std::max(peak,std::abs(side));
@@ -206,24 +291,31 @@ public:
                 if(phase==0) processed[c]=os.decimate(c);
             }
         }
+        float mixed[2]{}; double a=0,b=0;
         for(int c=0;c<channels;++c) {
-            float y=aligned[c]+wetMix*(processed[c]-aligned[c]);
-            samples[c]=sane((1.f-bypassWet)*y*outputGain+bypassWet*aligned[c]);
+            mixed[c]=sane(aligned[c]+wetMix*(processed[c]-aligned[c]));
+            if(agc.isLearning()){a+=double(aligned[c])*aligned[c];b+=double(mixed[c])*mixed[c];}
         }
+        const float compensation=agc.tick(a/channels,b/channels,target.bypass>.5f);
+        for(int c=0;c<channels;++c)
+            samples[c]=sane((1.f-bypassWet)*mixed[c]*compensation*outputGain+bypassWet*aligned[c]);
         if(++dryIndex==latency) dryIndex=0;
     }
 private:
     struct Channel {
         OnePole bass,preDc,preColor,side,harmDc;
         std::array<Biquad,4> eq{};
+        Biquad hp,lp;
     };
     std::array<Channel,2> channel{};
     std::array<std::array<float,latency>,2> dry{};
     Oversampler os;
+    AutoGain agc;
     Params p{},target{};
     float fs=192000,smooth=0,fastAttack=0,fastRelease=0,slowAttack=0,slowReleaseShort=0,slowReleaseLong=0;
     float detectorAttack=0,detectorRelease=0,bassPole=0,dcPole=0,colorPole=0,scPole=0;
     float fast=0,tail=0,detector=0,gr=0;
+    float hpWet=0,lpWet=0;
     float inputGain=1,preGain=1,preWet=0,preK=1,preBias=0,preBiasT=0,preNorm=1;
     float threshold=0,ratio=3,compWet=0,compGain=1,harmWet=0,harmK=1,evenAmt=0,oddAmt=0,wetMix=1,outputGain=1,bypassWet=0;
     int dryIndex=0;
@@ -241,6 +333,7 @@ private:
         EMBER_SMOOTH(input); EMBER_SMOOTH(drive); EMBER_SMOOTH(preTrim); EMBER_SMOOTH(preOn);
         EMBER_SMOOTH(lf); EMBER_SMOOTH(lg); EMBER_SMOOTH(lmf); EMBER_SMOOTH(lmg);
         EMBER_SMOOTH(hmf); EMBER_SMOOTH(hmg); EMBER_SMOOTH(hf); EMBER_SMOOTH(hg); EMBER_SMOOTH(eqOn);
+        EMBER_SMOOTH(hpFreq); EMBER_SMOOTH(hpOn); EMBER_SMOOTH(lpFreq); EMBER_SMOOTH(lpOn);
         EMBER_SMOOTH(reduction); EMBER_SMOOTH(makeup); EMBER_SMOOTH(limit); EMBER_SMOOTH(sc); EMBER_SMOOTH(compOn);
         EMBER_SMOOTH(even); EMBER_SMOOTH(odd); EMBER_SMOOTH(harmonic); EMBER_SMOOTH(harmOn);
         EMBER_SMOOTH(mix); EMBER_SMOOTH(output); EMBER_SMOOTH(bypass);
@@ -255,6 +348,11 @@ private:
         preK=1.5f+6.f*d; preBias=0.18f+0.10f*d; preBiasT=std::tanh(preBias);
         preNorm=1.f/(preK*(1.f-preBiasT*preBiasT));
         const float eq=clamp(p.eqOn,0,1);
+        hpWet=eq*clamp(p.hpOn,0,1); lpWet=eq*clamp(p.lpOn,0,1);
+        channel[0].hp.configure(Biquad::highPass,p.hpFreq,0,fs);
+        channel[0].lp.configure(Biquad::lowPass,p.lpFreq,0,fs);
+        auto copyCoefficients=[](Biquad& dst,const Biquad& src){dst.b0=src.b0;dst.b1=src.b1;dst.b2=src.b2;dst.a1=src.a1;dst.a2=src.a2;};
+        copyCoefficients(channel[1].hp,channel[0].hp);copyCoefficients(channel[1].lp,channel[0].lp);
         channel[0].eq[0].configure(Biquad::lowShelf,p.lf,p.lg*eq,fs);
         channel[0].eq[1].configure(Biquad::bell,p.lmf,p.lmg*eq,fs);
         channel[0].eq[2].configure(Biquad::bell,p.hmf,p.hmg*eq,fs);

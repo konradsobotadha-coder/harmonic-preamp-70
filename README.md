@@ -1,6 +1,6 @@
 # Harmonic Preamp 70
 
-**An original, open-source analog-inspired channel strip.** Version 0.3.0 — beta candidate.
+**An original, open-source analog-inspired channel strip.** Version 0.4.0 — beta candidate.
 
 A class-A-inspired preamp, four-band proportional-Q equalizer, program-dependent optical compressor/limiting mode and independently adjustable even/odd harmonic color.
 
@@ -9,33 +9,33 @@ A class-A-inspired preamp, four-band proportional-Q equalizer, program-dependent
 ## Signal flow
 
 ```
-Input → Class-A-inspired preamp → 4-band EQ → Opto dynamics → Harmonic matrix
+Input → Class-A-inspired preamp → HPF / 4-band EQ / LPF → Opto dynamics → Harmonic matrix
                 + trim         (shelf/bell/bell/shelf)         (even / odd)
-      → latency-aligned wet/dry mix → output trim → Out
+      → latency-aligned wet/dry mix → optional AGC → output trim → Out
 ```
 
 - **Preamp:** input trim, drive, trim after the nonlinear stage; asymmetric broadband soft saturation with low-frequency transformer-like coloration.
-- **EQ:** four adjustable points, ±15 dB each. Low and high shelves, two proportional-Q bells with overlapping frequency ranges.
-- **Opto:** stereo-linked gain reduction, two-stage program-dependent release, makeup, high-pass sidechain and Compress/Limit modes. Limit is a higher-ratio leveling mode, **not** a true-peak or brickwall limiter.
+- **EQ:** four adjustable points, ±15 dB each. Low and high shelves, two proportional-Q bells with overlapping frequency ranges, plus independently switchable 12 dB/oct Butterworth HPF (20–500 Hz) and LPF (2–20 kHz). EQ bypass also bypasses the cutoff filters; the new filters default to off.
+- **Opto:** stereo-linked gain reduction, two-stage program-dependent release, makeup, high-pass sidechain (20–350 Hz, scale midpoint 50 Hz) and Compress/Limit modes. Limit is a higher-ratio leveling mode, **not** a true-peak or brickwall limiter.
 - **Harmonic Matrix:** independent even and odd nonlinear residuals plus Blend. H2/H3 are the dominant target characteristics on tones, not literal isolated harmonics in complex audio.
-- **Mix/output:** latency-matched parallel processing; metering in dBFS and gain reduction.
+- **Mix/output:** latency-matched parallel processing; metering in dBFS and gain reduction. Optional AGC learns a bounded RMS level correction after control changes (250 ms settling, 1.5 s active signal measurement), then holds it with a smooth gain transition. Output trim remains manual and independent. AGC is off by default; it is not a limiter or a continuous gain rider.
 - **4× fixed oversampling:** polyphase FIR interpolation and decimation, 32 base-rate samples of latency reported to the host. No allocation, locks or UI calls in the DSP path. Efficient control-rate coefficient updates.
-- **Two original UI modes**, selectable and saved with the DAW session: Hardware (anodized navy chassis, realistic directional shading and three original mechanical knob geometries) and Cel Shading (same physical geometry, ink outlines and hard lighting facets). Cel Shading is the default. The 1600 × 720 editor has five modules, solid navy panels with no halftone texture, concentric knobs, actual parameter scales, labelled two-position toggles and the Saturday Audio Solutions logo. Same controls, same audio.
+- **Two original UI modes**, selectable and saved with the DAW session: Hardware (anodized navy chassis, realistic directional shading and three original mechanical knob geometries) and Cel Shading (same physical geometry, ink outlines and hard lighting facets). Cel Shading is the default. The 1820 × 720 editor has five modules, solid navy panels with no halftone texture, concentric knobs, actual parameter scales, labelled two-position toggles, filter-response glyphs, three-position meter selector and illuminated AGC button and the Saturday Audio Solutions logo. Same controls, same audio.
 - **Analog-style moving-coil meter:** amber circular dial, selectable OUT VU, IN VU, or gain reduction. RMS VU approximation calibrated to 0 VU = −18 dBFS RMS, nominal ~300 ms settling; numerical input/output peaks also provided. Not a certified broadcast VU instrument.
 - Mono and stereo, 32-bit floating-point processing. Double-precision biquad state; stereo dynamics linkage.
 
-The 0.2.0 [hardware](docs/hardware-preview.png) and [cel shading](docs/cel-shading-preview.png) previews are archived design sketches, not screenshots of the 0.3.0 editor. The native editor now draws the wider five-module layout. See [beta test checklist](docs/BETA_TEST.md).
+The 0.2.0 [hardware](docs/hardware-preview.png) and [cel shading](docs/cel-shading-preview.png) previews are archived design sketches, not screenshots of the 0.4.0 editor. The native editor now draws the wider five-module layout. See [beta test checklist](docs/BETA_TEST.md).
 
 ## Builds
 
 | Platform | Plug-in formats | Status |
 | --- | --- | --- |
-| Windows x64 | VST3 | 0.2.0 compilation and DSP tests passed; 0.3.0 beta candidate in CI |
-| macOS Intel + Apple Silicon | Universal VST3, AU (.component) | CircleCI 0.2.0 universal compilation passed; 0.3.0 packaging/validation pending |
+| Windows x64 | VST3 | 0.2.0 compilation passed; 0.4.0 DSP regression suite passed locally, new plug-in CI validation pending |
+| macOS Intel + Apple Silicon | Universal VST3, AU (.component) | 0.3.0 universal bundles packaged; AU registration/validation unresolved; 0.4.0 native compilation pending |
 | Windows | AU | Not supported by the format/platform |
 | VST2 | — | Not included |
 
-The build uses C++17, CMake 3.22+ and JUCE 8.0.12 (AGPL option). GitHub Actions builds Windows on each normal push; the GitHub macOS runner can be requested on manual dispatch. The 0.2.0 Windows build passed and produced a VST3 artifact. CircleCI compiled universal 0.2.0 VST3/AU but the packaging check failed. The 0.3.0 candidate uses bundle discovery, reads CFBundleExecutable, checks both architectures, verifies an ad-hoc signature, archives both bundles, then runs auval separately. Windows now gates the beta on pluginval 1.0.4 at strictness 5. CI logs determine validation status, not the existence of an archive. No commercial signing certificates or notarization credentials are included.
+The build uses C++17, CMake 3.22+ and JUCE 8.0.12 (AGPL option). GitHub Actions builds Windows on each normal push; the GitHub macOS runner can be requested on manual dispatch. The 0.2.0 Windows build passed and produced a VST3 artifact. CircleCI compiled universal 0.2.0 VST3/AU but the packaging check failed. The current candidate uses bundle discovery, reads CFBundleExecutable, checks both architectures, verifies an ad-hoc signature, archives both bundles, then runs auval separately. Windows now gates the beta on pluginval 1.0.4 at strictness 5. CI logs determine validation status, not the existence of an archive. No commercial signing certificates or notarization credentials are included.
 
 ### Optional CircleCI fallback (macOS)
 

@@ -55,7 +55,7 @@ jobs:
           git archive --format=zip --prefix=harmonic-preamp-70/ HEAD -o dist/HP70-corresponding-project-source.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: HP70-0.3.0-beta-Windows-x64-VST3
+          name: HP70-0.4.0-beta-Windows-x64-VST3
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -77,7 +77,7 @@ jobs:
         run: bash scripts/package-macos.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: HP70-0.3.0-beta-macOS-Universal
+          name: HP70-0.4.0-beta-macOS-Universal
           path: dist/
           if-no-files-found: error
       - name: Apple Audio Unit validation

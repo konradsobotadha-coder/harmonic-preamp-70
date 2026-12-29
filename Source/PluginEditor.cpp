@@ -3,7 +3,7 @@
 #include "SasLogo.h"
 using namespace juce;
 namespace {
-constexpr int W=1600,H=720;
+constexpr int W=1820,H=720;
 const Colour contour(0xff050b13), whiteInk(0xfff9edd2), gold(0xffffb938);
 void drawText(Graphics& g,const String& s,Rectangle<float> r,float size,Colour c,int flags=Justification::centredLeft,bool bold=false) {
     g.setColour(c); g.setFont(Font(FontOptions(size,bold?Font::bold:Font::plain)));
@@ -159,9 +159,42 @@ void EmberEditor::PanelLook::drawRotarySlider(Graphics& g,int x,int y,int w,int 
     }
     if(slider.isMouseOverOrDragging()){g.setColour(whiteInk.withAlpha(.65f));g.drawEllipse(skirt.expanded(1),1.4f);}
 }
+void EmberEditor::PanelLook::drawLinearSlider(Graphics& g,int x,int y,int w,int h,float pos,float minPos,float maxPos,const Slider::SliderStyle style,Slider& slider) {
+    if(slider.getName()!="meterMode") {LookAndFeel_V4::drawLinearSlider(g,x,y,w,h,pos,minPos,maxPos,style,slider);return;}
+    auto body=Rectangle<float>(float(x+4),float(y+17),float(w-8),float(h-19));
+    g.setColour(contour);g.fillRoundedRectangle(body,5);
+    g.setColour(Colour(0xff3f4750));g.drawRoundedRectangle(body.reduced(2),3,1.3f);
+    const char* labels[]{"OUT","IN","GR"};
+    const float left=float(x+10),right=float(x+w-10),cy=body.getCentreY();
+    for(int i=0;i<3;++i) {
+        const float q=left+(right-left)*i/2.f;
+        drawText(g,labels[i],{q-19,float(y),38,15},11.f,whiteInk,Justification::centred,true);
+        g.setColour(Colour(0xff7c858b));g.fillEllipse(q-3,cy-3,6,6);
+    }
+    const float knob=left+(right-left)*float(slider.getValue())/2.f;
+    auto handle=Rectangle<float>(knob-10,cy-9,20,18);
+    g.setColour(contour);g.fillRoundedRectangle(handle.expanded(2).translated(2,2),3);
+    g.setColour(Colour(0xffd8c6a9));g.fillRoundedRectangle(handle,3);
+    g.setColour(Colour(0xff6d6258));g.fillRect(handle.withTrimmedTop(11).reduced(2,0));
+    g.setColour(contour);g.drawRoundedRectangle(handle,3,cel?2.5f:1.2f);
+}
 void EmberEditor::PanelLook::drawToggleButton(Graphics& g,ToggleButton& b,bool hover,bool) {
     const auto bounds=b.getLocalBounds().toFloat();const bool active=b.getToggleState();
     const bool limit=b.getName()=="limit",master=b.getName()=="bypass";
+    if(b.getName()=="agc") {
+        const float cx=bounds.getCentreX(),cy=bounds.getCentreY()+3.f;
+        auto btn=Rectangle<float>(cx-18,cy-18,36,36);
+        g.setColour(contour);g.fillEllipse(btn.expanded(3).translated(4,5));
+        g.setColour(Colour(0xffb39467));g.fillEllipse(btn.expanded(2));
+        g.setColour(contour);g.drawEllipse(btn.expanded(2),3);
+        g.setColour(active?Colour(0xfffca51b):Colour(0xff303840));g.fillEllipse(btn.reduced(5));
+        g.setColour(active?Colour(0xffffe0a1):Colour(0xff68737c));g.fillEllipse(btn.reduced(10).translated(-2,-2));
+        g.setColour(contour);g.drawEllipse(btn.reduced(5),2);
+        drawText(g,"AGC",bounds.withHeight(18),13,whiteInk,Justification::centred,true);
+        drawText(g,active?"ON":"OFF",{cx-25,cy+21,50,13},10.5f,whiteInk,Justification::centred,true);
+        if(hover){g.setColour(whiteInk);g.drawEllipse(btn.expanded(3),1.2f);}
+        return;
+    }
     const bool up=limit?!active:active;
     const float cx=bounds.getCentreX(),cy=bounds.getCentreY()+(limit?0.f:12.f),r=15.f;
     const auto flange=Rectangle<float>(cx-r,cy-r,r*2,r*2);
@@ -191,31 +224,40 @@ EmberEditor::EmberEditor(EmberProcessor& p):AudioProcessorEditor(&p),processor(p
     addKnob("preTrim","TRIM"," dB",{88,430,114,128});
     const char* freq[]{"lf","lmf","hmf","hf"},*gain[]{"lg","lmg","hmg","hg"};
     for(int i=0;i<4;++i) {
-        addKnob(freq[i],"FREQ"," Hz",{269+107*i,166,106,166});
-        addKnob(gain[i],"GAIN"," dB",{269+107*i,365,106,166});
+        addKnob(freq[i],"FREQ"," Hz",{376+107*i,192,106,147});
+        addKnob(gain[i],"GAIN"," dB",{376+107*i,365,106,166});
     }
-    addKnob("reduction","REDUCTION"," %",{765,125,126,145});
-    addKnob("makeup","MAKEUP"," dB",{765,278,126,145});
-    addKnob("sc","SC FILTER"," Hz",{721,433,115,128});
-    addSwitch("limit","COMP / LIMIT",{860,448,67,86});
-    addKnob("even","EVEN / H2"," %",{998,125,126,145});
-    addKnob("odd","ODD / H3"," %",{998,278,126,145});
-    addKnob("harmonic","BLEND"," %",{998,431,126,128});
-    addKnob("mix","WET MIX"," %",{1412,398,136,157});
-    addKnob("output","OUTPUT"," dB",{1197,379,190,178});
+    addKnob("hpFreq","CUTOFF"," Hz",{269,192,106,147});
+    addKnob("lpFreq","CUTOFF"," Hz",{804,192,106,147});
+    addSwitch("hpOn","HPF",{288,386,68,85});
+    addSwitch("lpOn","LPF",{823,386,68,85});
+    addKnob("reduction","REDUCTION"," %",{985,125,126,145});
+    addKnob("makeup","MAKEUP"," dB",{985,278,126,145});
+    addKnob("sc","SC FILTER"," Hz",{941,433,115,128});
+    addSwitch("limit","COMP / LIMIT",{1080,448,67,86});
+    addKnob("even","EVEN / H2"," %",{1218,125,126,145});
+    addKnob("odd","ODD / H3"," %",{1218,278,126,145});
+    addKnob("harmonic","BLEND"," %",{1218,431,126,128});
+    addKnob("mix","WET MIX"," %",{1632,397,136,135});
+    addKnob("output","OUTPUT"," dB",{1417,384,190,148});
     addSwitch("preOn","PREAMP",{111,563,68,85});
-    addSwitch("eqOn","EQ",{449,563,68,85});
-    addSwitch("compOn","OPTO",{793,563,68,85});
-    addSwitch("harmOn","HARM",{1027,563,68,85});
-    addSwitch("bypass","BYPASS",{1338,557,76,94});
+    addSwitch("eqOn","EQ",{559,563,68,85});
+    addSwitch("compOn","OPTO",{1013,563,68,85});
+    addSwitch("harmOn","HARM",{1247,563,68,85});
+    addSwitch("bypass","BYPASS",{1640,557,76,94});
+    addSwitch("agc","AGC",{1493,553,84,75});
     theme.addItem("Hardware",1);theme.addItem("Cel Shading",2);
-    controls.addAndMakeVisible(theme);theme.setBounds(1402,22,146,30);
+    controls.addAndMakeVisible(theme);theme.setBounds(1622,22,146,30);
     themeAttachment=std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(p.state,"theme",theme);
     theme.onChange=[this]{updateTheme();};
-    meterMode.addItem("OUT VU",1);meterMode.addItem("IN VU",2);meterMode.addItem("GAIN RED.",3);
-    controls.addAndMakeVisible(meterMode);meterMode.setBounds(1278,342,198,26);
+    meterMode.setName("meterMode");meterMode.setSliderStyle(Slider::LinearHorizontal);
+    meterMode.setTextBoxStyle(Slider::NoTextBox,false,0,0);
+    meterMode.setSliderSnapsToMousePosition(true);
+    meterMode.setTooltip("Select moving-coil meter source: OUT, IN or GR");
+    controls.addAndMakeVisible(meterMode);meterMode.setBounds(1498,342,198,39);
+    meterAttachment=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"meterMode",meterMode);
     if(auto xml=parseXML(sasLogoSvg)) logo=Drawable::createFromSVG(*xml);
-    updateTheme();setResizable(true,true);setResizeLimits(1000,450,2000,900);
+    updateTheme();setResizable(true,true);setResizeLimits(1138,450,2275,900);
     if(auto* c=getConstrainer())c->setFixedAspectRatio(double(W)/H);
     setSize(W,H);startTimerHz(30);
 }
@@ -249,8 +291,9 @@ void EmberEditor::updateTheme() {
         k->slider.setColour(Slider::textBoxBackgroundColourId,Colours::transparentBlack);
         k->slider.setColour(Slider::textBoxOutlineColourId,Colours::transparentBlack);k->slider.repaint();
     }
-    for(auto* combo:{&theme,&meterMode}) {combo->setColour(ComboBox::backgroundColourId,look.paper());combo->setColour(ComboBox::textColourId,whiteInk);
+    for(auto* combo:{&theme}) {combo->setColour(ComboBox::backgroundColourId,look.paper());combo->setColour(ComboBox::textColourId,whiteInk);
         combo->setColour(ComboBox::outlineColourId,Colour(0xff7c92a5));combo->setColour(ComboBox::arrowColourId,whiteInk);}
+    meterMode.repaint();
     for(auto& s:switches)s->button.repaint();
     repaint();
 }
@@ -326,6 +369,25 @@ void EmberEditor::opticalMeter(Graphics& g,Rectangle<float> r) {
     if(!look.cel){g.setColour(Colours::white.withAlpha(.18f));Path hi;hi.addCentredArc(cx,cy,radius-4,radius-4,0,-1.25f,.6f,true);g.strokePath(hi,PathStrokeType(3.2f));}
     drawText(g,grMode?String(gr,1)+" dB":String(meterSource==1?vuIn:vuOut,1)+" VU",{cx-67,cy+radius*.74f-6,134,15},10.2f,tickColour,Justification::centred,true);
 }
+namespace {
+void responseGlyph(Graphics& g,Rectangle<float> r,int type) {
+    auto q=[&](float x,float y){return Point<float>{r.getX()+x*r.getWidth(),r.getY()+y*r.getHeight()};};
+    Path p;
+    if(type==0) { // high-pass
+        p.startNewSubPath(q(.03f,.91f));p.cubicTo(q(.28f,.91f),q(.36f,.15f),q(.57f,.15f));p.lineTo(q(.97f,.15f));
+    } else if(type==1) { // low shelf
+        p.startNewSubPath(q(.03f,.16f));p.lineTo(q(.32f,.16f));p.cubicTo(q(.48f,.16f),q(.49f,.65f),q(.70f,.65f));p.lineTo(q(.97f,.65f));
+    } else if(type==2) { // bell
+        p.startNewSubPath(q(.03f,.79f));p.cubicTo(q(.28f,.79f),q(.30f,.13f),q(.50f,.13f));p.cubicTo(q(.70f,.13f),q(.72f,.79f),q(.97f,.79f));
+    } else if(type==3) { // high shelf
+        p.startNewSubPath(q(.03f,.65f));p.lineTo(q(.30f,.65f));p.cubicTo(q(.51f,.65f),q(.52f,.16f),q(.70f,.16f));p.lineTo(q(.97f,.16f));
+    } else { // low-pass
+        p.startNewSubPath(q(.03f,.15f));p.lineTo(q(.43f,.15f));p.cubicTo(q(.64f,.15f),q(.72f,.91f),q(.97f,.91f));
+    }
+    g.setColour(contour);g.strokePath(p,PathStrokeType(4.f,PathStrokeType::curved,PathStrokeType::rounded));
+    g.setColour(whiteInk);g.strokePath(p,PathStrokeType(1.7f,PathStrokeType::curved,PathStrokeType::rounded));
+}
+}
 void EmberEditor::paint(Graphics& g) {
     g.addTransform(AffineTransform::scale(float(getWidth())/W,float(getHeight())/H));
     const Rectangle<float> all(0,0,W,H);
@@ -334,29 +396,33 @@ void EmberEditor::paint(Graphics& g) {
     g.setColour(contour);g.drawRoundedRectangle(all.reduced(4),13,8);
     g.setColour(whiteInk);g.drawRoundedRectangle(all.reduced(9),10,look.cel?2.5f:1.f);
     for(float x:{19.f,W-19.f})for(float y:{19.f,H-19.f})screw(g,x,y,7.f,look.cel);
-    drawText(g,"HARMONIC PREAMP 70",{205,12,1190,49},38,whiteInk,Justification::centred,true);
-    g.setColour(whiteInk);g.drawHorizontalLine(36,50,268);g.drawHorizontalLine(36,1332,1390);
+    drawText(g,"HARMONIC PREAMP 70",{205,12,1410,49},38,whiteInk,Justification::centred,true);
+    g.setColour(whiteInk);g.drawHorizontalLine(36,50,268);g.drawHorizontalLine(36,1552,1610);
     panel(g,{30,69,226,581},"PREAMP",{});
-    panel(g,{264,69,438,581},"EQ",{});
-    panel(g,{710,69,234,581},"OPTO",{});
-    panel(g,{952,69,218,581},"HARMONICS",{});
-    panel(g,{1178,69,392,581},"MASTER",{});
-    const char* bands[]{"LOW","LOW MID","HIGH MID","HIGH"};
-    const char* types[]{"SHELF","BELL","BELL","SHELF"};
-    for(int i=0;i<4;++i) {
+    panel(g,{264,69,658,581},"EQ",{});
+    panel(g,{930,69,234,581},"OPTO",{});
+    panel(g,{1172,69,218,581},"HARMONICS",{});
+    panel(g,{1398,69,392,581},"MASTER",{});
+    const char* bands[]{"HPF","LOW","LOW MID","HIGH MID","HIGH","LPF"};
+    const char* types[]{"12 dB/OCT","SHELF","BELL","BELL","SHELF","12 dB/OCT"};
+    const int glyphs[]{0,1,2,2,3,4};
+    for(int i=0;i<6;++i) {
         drawText(g,bands[i],{269.f+107*i,132,106,21},13,whiteInk,Justification::centred,true);
+        responseGlyph(g,{306.f+107*i,157,32,22},glyphs[i]);
         drawText(g,types[i],{269.f+107*i,542,106,17},10.5f,whiteInk,Justification::centred);
         if(i>0){g.setColour(whiteInk.withAlpha(.62f));g.drawVerticalLine(268+107*i,137,548);}
     }
-    opticalMeter(g,{1264,117,224,224});
-    drawText(g,"IN "+String(jmax(-90.f,in),1)+" dBFS   OUT "+String(jmax(-90.f,out),1)+" dBFS",{1204,541,340,19},10.6f,whiteInk,Justification::centred);
-    g.setColour(whiteInk);g.drawHorizontalLine(685,86,706);g.drawHorizontalLine(685,894,1514);
-    if(logo)logo->drawWithin(g,{744,655,112,60},RectanglePlacement::centred,1.f);
+    opticalMeter(g,{1484,117,224,224});
+    drawText(g,"IN "+String(jmax(-90.f,in),1)+" dBFS   OUT "+String(jmax(-90.f,out),1)+" dBFS",{1424,535,340,19},10.6f,whiteInk,Justification::centred);
+    const String agcStatus=processor.agcLearning.load()?"LEARN":String(processor.agcCompensation.load(),1)+" dB";
+    drawText(g,agcStatus,{1475,632,120,15},10.2f,whiteInk,Justification::centred,true);
+    g.setColour(whiteInk);g.drawHorizontalLine(685,86,816);g.drawHorizontalLine(685,1004,1734);
+    if(logo)logo->drawWithin(g,{854,655,112,60},RectanglePlacement::centred,1.f);
 }
 void EmberEditor::timerCallback() {
     if((processor.state.getRawParameterValue("theme")->load()>0.5f)!=lastCel)updateTheme();
     in=processor.inputMeter.load();out=processor.outputMeter.load();gr=processor.gainReduction.load();
     vuIn=processor.inputVU.load();vuOut=processor.outputVU.load();
     meterSource=int(processor.state.getRawParameterValue("meterMode")->load());
-    repaint(int(getWidth()*1178.f/W),int(getHeight()*114.f/H),int(getWidth()*392.f/W)+2,int(getHeight()*450.f/H));
+    repaint(int(getWidth()*1398.f/W),int(getHeight()*114.f/H),int(getWidth()*392.f/W)+2,int(getHeight()*535.f/H));
 }

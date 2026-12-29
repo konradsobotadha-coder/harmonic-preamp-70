@@ -160,6 +160,44 @@ int main() {
         check(finite&&mx<64,"Non-finite host inputs/state contained",mx);
     }
     {
+        auto p=clean(); p.hpOn=1;p.hpFreq=100;
+        auto v=signal(p,100,.1f);const double cutoff=20*std::log10(spectral(v,100)/.1);
+        v=signal(p,25,.1f);const double stop=20*std::log10(spectral(v,25)/.1);
+        check(std::abs(cutoff+3.01)<.15,"HPF 100 Hz Butterworth cutoff",cutoff);
+        check(stop<-23,"HPF 25 Hz attenuation (dB)",stop);
+        p.hpOn=0;p.lpOn=1;p.lpFreq=4000;
+        v=signal(p,4000,.1f);const double lpCut=20*std::log10(spectral(v,4000)/.1);
+        v=signal(p,16000,.1f);const double lpStop=20*std::log10(spectral(v,16000)/.1);
+        check(std::abs(lpCut+3.01)<.15,"LPF 4 kHz Butterworth cutoff",lpCut);
+        check(lpStop<-23,"LPF 16 kHz attenuation (dB)",lpStop);
+        p.hpOn=1;p.eqOn=0;v=signal(p,1000,.1f);const double flat=20*std::log10(spectral(v,1000)/.1);
+        check(std::abs(flat)<.04,"EQ OFF bypasses both cutoff filters",flat);
+    }
+    {
+        auto p=clean();p.preOn=1;p.input=6;p.agc=1;Engine e;e.prepare(48000,p);
+        std::vector<float> v(48000*4);
+        for(int i=0;i<int(v.size());++i){float x=.1f*std::sin(2*pi*1000*i/48000);e.processFrame(&x,1);v[i]=x;}
+        const double g=20*std::log10(spectral(v,1000)/.1);
+        check(std::abs(g)<.15&&!e.agcLearning(),"AGC RMS matching +6dB signal",g);
+        check(std::abs(e.agcSavedDb()+6)<.15&&e.agcHasEstimate(),"AGC estimates hold correction",e.agcSavedDb());
+        const float held=e.agcSavedDb();
+        for(int i=0;i<96000;++i){float x=i<48000?0.f:.3f*std::sin(2*pi*1000*i/48000);e.processFrame(&x,1);}
+        check(e.agcSavedDb()==held,"AGC holds across silence and dynamics",e.agcSavedDb());
+        p.output=6;e.setParams(p);for(int i=0;i<48000;++i){float x=.1f*std::sin(2*pi*1000*i/48000);e.processFrame(&x,1);}
+        check(!e.agcLearning()&&e.agcSavedDb()==held,"Manual Output independent of AGC",e.agcSavedDb());
+        p.input=-9;e.setParams(p);p.output=0;e.setParams(p);
+        for(int i=0;i<int(v.size());++i){float x=.1f*std::sin(2*pi*1000*i/48000);e.processFrame(&x,1);v[i]=x;}
+        check(std::abs(e.agcSavedDb()-9)<.15&&std::abs(20*std::log10(spectral(v,1000)/.1))<.2,"AGC re-learns after tone adjustment",e.agcSavedDb());
+        p.agc=0;e.setParams(p);for(int i=0;i<96000;++i){float x=.1f;e.processFrame(&x,1);}
+        check(std::abs(e.agcAppliedDb())<.01,"AGC OFF smoothly returns to unity",e.agcAppliedDb());
+    }
+    {
+        auto p=clean();p.agc=1;Engine e;e.prepare(48000,p);
+        for(int i=0;i<96000;++i){float x=0;e.processFrame(&x,1);}
+        check(e.agcLearning()&&!e.agcHasEstimate()&&std::abs(e.agcAppliedDb())<.001,"No AGC boost on silence",e.agcAppliedDb());
+        e.restoreAgc(4);check(e.agcHasEstimate()&&!e.agcLearning()&&std::abs(e.agcAppliedDb()-4)<.001,"AGC recalled trim",e.agcAppliedDb());
+    }
+    {
         Params p;p.drive=65;p.reduction=50;p.harmonic=85;p.even=60;p.odd=65;
         Engine e;e.prepare(48000,p);auto start=std::chrono::steady_clock::now();
         for(int i=0;i<480000;++i) {float x[2]{.4f*std::sin(2*pi*440*i/48000),.3f};e.processFrame(x,2);}

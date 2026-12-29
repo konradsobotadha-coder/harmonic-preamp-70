@@ -28,7 +28,7 @@ jobs:
           command: bash scripts/package-macos.sh
       - store_artifacts:
           path: dist
-          destination: HP70-macOS-0.3.0-beta
+          destination: HP70-macOS-0.4.0-beta
       - run:
           name: Apple Audio Unit validation
           command: bash scripts/validate-au.sh

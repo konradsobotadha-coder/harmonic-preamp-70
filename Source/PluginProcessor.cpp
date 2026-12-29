@@ -5,14 +5,14 @@
 using APVTS=juce::AudioProcessorValueTreeState;
 APVTS::ParameterLayout EmberProcessor::makeLayout() {
     APVTS::ParameterLayout l;
-    auto f=[&](const char* id,const char* name,float lo,float hi,float def,float step,const char* unit="",float centre=0.f) {
+    auto f=[&](const char* id,const char* name,float lo,float hi,float def,float step,const char* unit="",float centre=0.f,int versionHint=1) {
         juce::NormalisableRange<float> r(lo,hi,step);
         if(centre>lo && centre<hi) r.setSkewForCentre(centre);
-        l.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID(id,1),name,r,def,
+        l.add(std::make_unique<juce::AudioParameterFloat>(juce::ParameterID(id,versionHint),name,r,def,
             juce::AudioParameterFloatAttributes().withLabel(unit)));
     };
-    auto b=[&](const char* id,const char* name,bool def) {
-        l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID(id,1),name,def));
+    auto b=[&](const char* id,const char* name,bool def,int versionHint=1) {
+        l.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID(id,versionHint),name,def));
     };
     f("input","Input",-24,24,0,.1f,"dB"); f("drive","Preamp Drive",0,100,22,.1f,"%");
     f("preTrim","Preamp Trim",-18,18,0,.1f,"dB"); b("preOn","Preamp Enabled",true);
@@ -22,7 +22,7 @@ APVTS::ParameterLayout EmberProcessor::makeLayout() {
     f("hf","High Frequency",3000,18000,10000,1,"Hz",8000); f("hg","High Gain",-15,15,0,.1f,"dB");
     b("eqOn","Equalizer Enabled",true);
     f("reduction","Peak Reduction",0,100,0,.1f,"%"); f("makeup","Makeup",-12,24,0,.1f,"dB");
-    b("limit","Limit Mode",false); f("sc","Sidechain High Pass",20,350,80,1,"Hz",80); b("compOn","Opto Enabled",true);
+    b("limit","Limit Mode",false); f("sc","Sidechain High Pass",20,350,80,1,"Hz",50); b("compOn","Opto Enabled",true);
     f("even","Even Harmonics",0,100,0,.1f,"%"); f("odd","Odd Harmonics",0,100,0,.1f,"%");
     f("harmonic","Harmonic Blend",0,100,0,.1f,"%"); b("harmOn","Harmonic Matrix Enabled",true);
     f("mix","Wet Mix",0,100,100,.1f,"%"); f("output","Output",-24,12,0,.1f,"dB");
@@ -31,6 +31,10 @@ APVTS::ParameterLayout EmberProcessor::makeLayout() {
         juce::StringArray{"Hardware","Cel Shading"},1));
     l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("meterMode",1),"Meter Source",
         juce::StringArray{"OUT VU","IN VU","GAIN RED."},0));
+    // Append new parameters with a later JUCE version hint to protect existing AU parameter ordering.
+    f("hpFreq","EQ High Pass",20,500,60,1,"Hz",80,2); b("hpOn","EQ High Pass Enabled",false,2);
+    f("lpFreq","EQ Low Pass",2000,20000,16000,1,"Hz",8000,2); b("lpOn","EQ Low Pass Enabled",false,2);
+    b("agc","Automatic Gain Compensation",false,2);
     return l;
 }
 EmberProcessor::EmberProcessor() :
@@ -42,14 +46,18 @@ ember::Params EmberProcessor::readParams() const {
 #define EMBER_READ(id) p.id=state.getRawParameterValue(#id)->load(std::memory_order_relaxed)
     EMBER_READ(input); EMBER_READ(drive); EMBER_READ(preTrim); EMBER_READ(preOn);
     EMBER_READ(lf); EMBER_READ(lg); EMBER_READ(lmf); EMBER_READ(lmg); EMBER_READ(hmf); EMBER_READ(hmg);
-    EMBER_READ(hf); EMBER_READ(hg); EMBER_READ(eqOn); EMBER_READ(reduction); EMBER_READ(makeup);
+    EMBER_READ(hf); EMBER_READ(hg); EMBER_READ(eqOn);
+    EMBER_READ(hpFreq); EMBER_READ(hpOn); EMBER_READ(lpFreq); EMBER_READ(lpOn); EMBER_READ(reduction); EMBER_READ(makeup);
     EMBER_READ(limit); EMBER_READ(sc); EMBER_READ(compOn); EMBER_READ(even); EMBER_READ(odd);
-    EMBER_READ(harmonic); EMBER_READ(harmOn); EMBER_READ(mix); EMBER_READ(output); EMBER_READ(bypass);
+    EMBER_READ(harmonic); EMBER_READ(harmOn); EMBER_READ(mix); EMBER_READ(output); EMBER_READ(bypass); EMBER_READ(agc);
 #undef EMBER_READ
     return p;
 }
 void EmberProcessor::prepareToPlay(double fs,int) {
     engine.prepare(fs,readParams());
+    if(agcRestorePending.exchange(false,std::memory_order_acq_rel)) {
+        if(agcRestoreValid.load())engine.restoreAgc(agcRestoreDb.load()); else engine.clearAgc();
+    } else if(agcEstimateValid.load()) engine.restoreAgc(agcEstimate.load());
     setLatencySamples(ember::Engine::latency);
     inputMeter.store(-90); outputMeter.store(-90); gainReduction.store(0);
     inputVU.store(-60); outputVU.store(-60); inputBallistics.reset();outputBallistics.reset();
@@ -68,6 +76,9 @@ void EmberProcessor::render(juce::AudioBuffer<float>& b,bool hostBypassed) {
     if(channels<1) return;
     auto p=readParams(); if(hostBypassed) p.bypass=1;
     engine.setParams(p);
+    if(agcRestorePending.exchange(false,std::memory_order_acq_rel)) {
+        if(agcRestoreValid.load())engine.restoreAgc(agcRestoreDb.load(),false); else engine.clearAgc();
+    }
     float* ptr[2]{b.getWritePointer(0),channels>1?b.getWritePointer(1):nullptr};
     float in=0,out=0; double inEnergy=0,outEnergy=0;
     for(int i=0;i<b.getNumSamples();++i) {
@@ -88,13 +99,29 @@ void EmberProcessor::render(juce::AudioBuffer<float>& b,bool hostBypassed) {
     inputVU.store(inputBallistics.update(inEnergy,count,b.getNumSamples(),rate),std::memory_order_relaxed);
     outputVU.store(outputBallistics.update(outEnergy,count,b.getNumSamples(),rate),std::memory_order_relaxed);
     gainReduction.store(engine.reductionDb()*(1.f-p.bypass),std::memory_order_relaxed);
+    agcCompensation.store(engine.agcAppliedDb(),std::memory_order_relaxed);
+    agcEstimate.store(engine.agcSavedDb(),std::memory_order_relaxed);
+    agcEstimateValid.store(engine.agcHasEstimate(),std::memory_order_relaxed);
+    agcLearning.store(engine.agcLearning(),std::memory_order_relaxed);
 }
 void EmberProcessor::getStateInformation(juce::MemoryBlock& block) {
-    if(auto xml=state.copyState().createXml()) copyXmlToBinary(*xml,block);
+    auto snapshot=state.copyState();
+    snapshot.setProperty("agcEstimateDb",agcEstimate.load(),nullptr);
+    snapshot.setProperty("agcEstimateValid",agcEstimateValid.load(),nullptr);
+    if(auto xml=snapshot.createXml()) copyXmlToBinary(*xml,block);
 }
 void EmberProcessor::setStateInformation(const void* data,int size) {
-    if(auto xml=getXmlFromBinary(data,size))
-        if(xml->hasTagName(state.state.getType())) state.replaceState(juce::ValueTree::fromXml(*xml));
+    if(auto xml=getXmlFromBinary(data,size)) {
+        if(xml->hasTagName(state.state.getType())) {
+            auto restored=juce::ValueTree::fromXml(*xml);
+            const float estimate=float(double(restored.getProperty("agcEstimateDb",0.0)));
+            const bool valid=bool(restored.getProperty("agcEstimateValid",false))&&std::isfinite(estimate);
+            state.replaceState(restored);
+            agcRestoreDb.store(ember::clamp(std::isfinite(estimate)?estimate:0.f,-18,18));
+            agcRestoreValid.store(valid); agcEstimate.store(agcRestoreDb.load()); agcEstimateValid.store(valid);
+            agcRestorePending.store(true,std::memory_order_release);
+        }
+    }
 }
 juce::AudioProcessorEditor* EmberProcessor::createEditor() { return new EmberEditor(*this); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new EmberProcessor; }
