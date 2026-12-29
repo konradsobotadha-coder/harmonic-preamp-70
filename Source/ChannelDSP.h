@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+
+namespace ember {
+constexpr float pi = 3.14159265358979323846f;
+inline float clamp(float x, float lo, float hi) { return std::clamp(x, lo, hi); }
+inline float db(float x) { return std::pow(10.f, x * 0.05f); }
+inline float toDb(float x) { return 20.f * std::log10(std::max(x, 1.e-9f)); }
+inline float sane(float x) { return std::isfinite(x) ? clamp(x,-64.f,64.f) : 0.f; }
+inline float pole(float seconds, float fs) { return std::exp(-1.f / (seconds * fs)); }
+
+struct Params {
+    float input=0, drive=22, preTrim=0, preOn=1;
+    float lf=100, lg=0, lmf=450, lmg=0, hmf=2500, hmg=0, hf=10000, hg=0, eqOn=1;
+    float reduction=0, makeup=0, limit=0, sc=80, compOn=1;
+    float even=0, odd=0, harmonic=0, harmOn=1;
+    float mix=100, output=0, bypass=0;
+};
+
+struct OnePole {
+    float z=0;
+    float low(float x, float a) { z = (1.f-a)*x+a*z; return z; }
+    float high(float x, float a) { return x-low(x,a); }
+};
+
+struct Biquad {
+    double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
+    enum Type { lowShelf, bell, highShelf };
+    void configure(Type type, float freq, float gain, float fs) {
+        const double A=std::pow(10.0, double(gain)/40.0);
+        const double w=2.0*3.141592653589793*clamp(freq,10.f,fs*0.45f)/fs;
+        const double c=std::cos(w), s=std::sin(w);
+        double n0,n1,n2,d0,d1,d2;
+        if(type==bell) {
+            // Proportional Q: gentle broad corrections, tighter at strong boosts/cuts.
+            const float q=0.55f+0.085f*std::abs(gain);
+            const double al=s/(2*q);
+            n0=1+al*A; n1=-2*c; n2=1-al*A;
+            d0=1+al/A; d1=-2*c; d2=1-al/A;
+        } else {
+            const double al=s*0.5f*std::sqrt(2.f); // RBJ shelf, slope S=1
+            const double t=2*std::sqrt(A)*al;
+            if(type==lowShelf) {
+                n0=A*((A+1)-(A-1)*c+t); n1=2*A*((A-1)-(A+1)*c);
+                n2=A*((A+1)-(A-1)*c-t);
+                d0=(A+1)+(A-1)*c+t; d1=-2*((A-1)+(A+1)*c);
+                d2=(A+1)+(A-1)*c-t;
+            } else {
+                n0=A*((A+1)+(A-1)*c+t); n1=-2*A*((A-1)+(A+1)*c);
+                n2=A*((A+1)+(A-1)*c-t);
+                d0=(A+1)-(A-1)*c+t; d1=2*((A-1)-(A+1)*c);
+                d2=(A+1)-(A-1)*c-t;
+            }
+        }
+        b0=n0/d0;b1=n1/d0;b2=n2/d0;a1=d1/d0;a2=d2/d0;
+    }
+    float tick(float x) {
+        double y=b0*x+z1; z1=b1*x-a1*y+z2; z2=b2*x-a2*y; return float(y);
+    }
+};
+
+// Fixed 4x, linear phase: two 129-tap FIRs, each delayed 64 high-rate samples.
+// Decimator evaluated only once per base-rate sample. No heap/locks on audio thread.
+struct Oversampler {
+    static constexpr int factor=4, taps=129, history=33, latency=32;
+    std::array<float,taps> h{};
+    std::array<std::array<float,history>,factor> phases{};
+    struct Ch {
+        std::array<float,2*history> up{};
+        std::array<float,2*taps> down{};
+        int ui=0,di=0;
+        void pushUp(float x) {
+            if(--ui<0) ui=history-1;
+            up[ui]=up[ui+history]=x;
+        }
+        void pushDown(float x) {
+            if(--di<0) di=taps-1;
+            down[di]=down[di+taps]=x;
+        }
+    };
+    std::array<Ch,2> ch{};
+    void prepare() {
+        ch={}; h={}; phases={};
+        constexpr double fc=0.11875, center=(taps-1)/2.0;
+        double sum=0;
+        for(int i=0;i<taps;++i) {
+            double n=i-center;
+            double sinc=std::abs(n)<1e-10?2*fc:std::sin(2.0*pi*fc*n)/(pi*n);
+            double w=0.42-0.5*std::cos(2.0*pi*i/(taps-1))+0.08*std::cos(4.0*pi*i/(taps-1));
+            h[i]=float(sinc*w); sum+=h[i];
+        }
+        for(int i=0;i<taps;++i) { h[i]/=float(sum); phases[i%factor][i/factor]=factor*h[i]; }
+    }
+    float interpolate(int c,int p) const {
+        const auto& a=ch[c]; const float* x=a.up.data()+a.ui;
+        float y=0; for(int j=0;j<history;++j) y+=phases[p][j]*x[j]; return y;
+    }
+    float decimate(int c) const {
+        const auto& a=ch[c]; const float* x=a.down.data()+a.di;
+        float y=0; for(int j=0;j<taps;++j) y+=h[j]*x[j]; return y;
+    }
+};
+
+class Engine {
+public:
+    static constexpr int latency=Oversampler::latency;
+    void prepare(double sampleRate, const Params& initial={}) {
+        fs=float(std::max(8000.0,sampleRate))*Oversampler::factor;
+        os.prepare(); channel={}; dry={}; dryIndex=0;
+        p=target=initial; smooth=pole(0.018f,fs); fastAttack=pole(0.010f,fs);
+        fastRelease=pole(0.065f,fs); slowAttack=pole(0.40f,fs);
+        slowReleaseShort=pole(1.0f,fs); slowReleaseLong=pole(7.5f,fs);
+        detectorAttack=pole(0.0015f,fs); detectorRelease=pole(0.045f,fs);
+        bassPole=pole(1.f/(2*pi*155.f),fs); dcPole=pole(1.f/(2*pi*8.f),fs);
+        colorPole=pole(1.f/(2*pi*18000.f),fs);
+        fast=tail=detector=gr=0; tick=0; configure();
+    }
+    void setParams(const Params& next) { target=next; }
+    float reductionDb() const { return gr; }
+    void processFrame(float* samples, int channels) {
+        channels=std::clamp(channels,1,2);
+        float aligned[2]{}, processed[2]{};
+        for(int c=0;c<channels;++c) {
+            float x=sane(samples[c]); aligned[c]=dry[c][dryIndex];
+            dry[c][dryIndex]=x; os.ch[c].pushUp(x);
+        }
+        for(int phase=0;phase<Oversampler::factor;++phase) {
+            if((tick++&31)==0) { if(stepParams()) configure(); }
+            float x[2]{}, peak=0;
+            for(int c=0;c<channels;++c) {
+                auto& s=channel[c];
+                float a=os.interpolate(c,phase)*inputGain;
+                // Independent broadband Class-A-inspired biased soft transfer and LF core color.
+                float lo=s.bass.low(a,bassPole);
+                float y=a;
+                if(preWet>1.e-5f) {
+                    const float t=std::tanh(a*preK+preBias);
+                    const float soft=(t-preBiasT)*preNorm;
+                    const float core=std::tanh(lo*preK*1.35f)/(preK*1.35f)-lo;
+                    float residual=s.preDc.high((soft-a)+0.23f*core,dcPole);
+                    residual=s.preColor.low(residual,colorPole);
+                    y=a+preWet*residual;
+                } else {
+                    s.preDc.high(0,dcPole); s.preColor.low(0,colorPole);
+                }
+                y*=preGain;
+                for(auto& f:s.eq) y=f.tick(y);
+                x[c]=y;
+                float side=s.side.high(y,scPole);
+                peak=std::max(peak,std::abs(side));
+            }
+            // Shared stereo detector keeps image stable. Optical modeling from response behavior.
+            detector=slew(detector,peak,peak>detector?detectorAttack:detectorRelease);
+            const float over=toDb(detector)-threshold;
+            const float desired=clamp(knee(over,8.f)*(1.f-1.f/ratio),0,40);
+            fast=slew(fast,desired,desired>fast?fastAttack:fastRelease);
+            float memory=clamp(tail/24.f,0,1);
+            // Longer release when held in gain reduction.
+            const float slowRel=slowReleaseShort+(slowReleaseLong-slowReleaseShort)*memory;
+            tail=slew(tail,desired,desired>tail?slowAttack:slowRel);
+            gr=std::max(fast,0.50f*fast+0.50f*tail)*compWet;
+            const float gain=db(-gr)*compGain;
+            for(int c=0;c<channels;++c) {
+                auto& s=channel[c];
+                float y=x[c]*gain;
+                if(harmWet>1.e-5f) {
+                    // Independent even and odd nonlinear residuals, not an FFT harmonic extractor.
+                    const float u=std::tanh(harmK*y);
+                    const float evenTerm=s.harmDc.high(u*u,dcPole) / harmK;
+                    const float oddTerm=u/harmK-y;
+                    y+=harmWet*(evenAmt*evenTerm+oddAmt*oddTerm);
+                } else s.harmDc.high(0,dcPole);
+                os.ch[c].pushDown(sane(y));
+                if(phase==0) processed[c]=os.decimate(c);
+            }
+        }
+        for(int c=0;c<channels;++c) {
+            float y=aligned[c]+wetMix*(processed[c]-aligned[c]);
+            samples[c]=sane((1.f-bypassWet)*y*outputGain+bypassWet*aligned[c]);
+        }
+        if(++dryIndex==latency) dryIndex=0;
+    }
+private:
+    struct Channel {
+        OnePole bass,preDc,preColor,side,harmDc;
+        std::array<Biquad,4> eq{};
+    };
+    std::array<Channel,2> channel{};
+    std::array<std::array<float,latency>,2> dry{};
+    Oversampler os;
+    Params p{},target{};
+    float fs=192000,smooth=0,fastAttack=0,fastRelease=0,slowAttack=0,slowReleaseShort=0,slowReleaseLong=0;
+    float detectorAttack=0,detectorRelease=0,bassPole=0,dcPole=0,colorPole=0,scPole=0;
+    float fast=0,tail=0,detector=0,gr=0;
+    float inputGain=1,preGain=1,preWet=0,preK=1,preBias=0,preBiasT=0,preNorm=1;
+    float threshold=0,ratio=3,compWet=0,compGain=1,harmWet=0,harmK=1,evenAmt=0,oddAmt=0,wetMix=1,outputGain=1,bypassWet=0;
+    int dryIndex=0;
+    unsigned tick=0;
+    static float slew(float prev,float next,float a) { return next+(prev-next)*a; }
+    static float knee(float x,float width) {
+        if(x<=-width*0.5f) return 0;
+        if(x>= width*0.5f) return x;
+        x+=width*0.5f; return x*x/(2*width);
+    }
+    bool stepParams() {
+        bool changed=false;
+        const float a=std::pow(smooth,32.f);
+#define EMBER_SMOOTH(v) if(p.v!=target.v) { changed=true; const float next=slew(p.v,target.v,a); p.v=(std::abs(p.v-target.v)<1.e-4f || next==p.v)?target.v:next; }
+        EMBER_SMOOTH(input); EMBER_SMOOTH(drive); EMBER_SMOOTH(preTrim); EMBER_SMOOTH(preOn);
+        EMBER_SMOOTH(lf); EMBER_SMOOTH(lg); EMBER_SMOOTH(lmf); EMBER_SMOOTH(lmg);
+        EMBER_SMOOTH(hmf); EMBER_SMOOTH(hmg); EMBER_SMOOTH(hf); EMBER_SMOOTH(hg); EMBER_SMOOTH(eqOn);
+        EMBER_SMOOTH(reduction); EMBER_SMOOTH(makeup); EMBER_SMOOTH(limit); EMBER_SMOOTH(sc); EMBER_SMOOTH(compOn);
+        EMBER_SMOOTH(even); EMBER_SMOOTH(odd); EMBER_SMOOTH(harmonic); EMBER_SMOOTH(harmOn);
+        EMBER_SMOOTH(mix); EMBER_SMOOTH(output); EMBER_SMOOTH(bypass);
+#undef EMBER_SMOOTH
+        return changed;
+    }
+    void configure() {
+        inputGain=db(p.input);
+        preGain=db(p.preTrim*clamp(p.preOn,0,1));
+        const float d=clamp(p.drive*0.01f,0,1);
+        preWet=d*clamp(p.preOn,0,1);
+        preK=1.5f+6.f*d; preBias=0.18f+0.10f*d; preBiasT=std::tanh(preBias);
+        preNorm=1.f/(preK*(1.f-preBiasT*preBiasT));
+        const float eq=clamp(p.eqOn,0,1);
+        channel[0].eq[0].configure(Biquad::lowShelf,p.lf,p.lg*eq,fs);
+        channel[0].eq[1].configure(Biquad::bell,p.lmf,p.lmg*eq,fs);
+        channel[0].eq[2].configure(Biquad::bell,p.hmf,p.hmg*eq,fs);
+        channel[0].eq[3].configure(Biquad::highShelf,p.hf,p.hg*eq,fs);
+        for(int i=0;i<4;++i) {
+            auto& dst=channel[1].eq[i]; const auto& src=channel[0].eq[i];
+            dst.b0=src.b0; dst.b1=src.b1; dst.b2=src.b2; dst.a1=src.a1; dst.a2=src.a2;
+        }
+        threshold=-48.f*clamp(p.reduction*0.01f,0,1);
+        // No reduction at zero; ramp in smoothly at the first 3 percent.
+        compWet=clamp(p.compOn,0,1)*clamp(p.reduction/3.f,0,1);
+        ratio=3.f+17.f*clamp(p.limit,0,1);
+        compGain=db(p.makeup*clamp(p.compOn,0,1));
+        scPole=pole(1.f/(2*pi*clamp(p.sc,20,350)),fs);
+        harmWet=clamp(p.harmOn,0,1)*clamp(p.harmonic*0.01f,0,1);
+        harmK=2.3f;
+        evenAmt=0.65f*clamp(p.even*0.01f,0,1);
+        oddAmt=0.72f*clamp(p.odd*0.01f,0,1);
+        wetMix=clamp(p.mix*0.01f,0,1); outputGain=db(p.output);
+        bypassWet=clamp(p.bypass,0,1);
+    }
+};
+}

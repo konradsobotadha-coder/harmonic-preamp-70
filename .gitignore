@@ -1,0 +1,9 @@
+build/
+build-*/
+.DS_Store
+.vscode/
+.idea/
+*.user
+*.suo
+*.swp
+*.zip

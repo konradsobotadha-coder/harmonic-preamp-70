@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#include "ChannelDSP.h"
+#include <chrono>
+#include <cstdlib>
+#include <iomanip>
+#include <iostream>
+#include <random>
+#include <vector>
+
+using namespace ember;
+static int fails=0;
+void check(bool pass,const char* name,double value=0) {
+    std::cout<<(pass?"PASS ":"FAIL ")<<std::left<<std::setw(37)<<name<<" "<<std::right<<value<<"\n";
+    if(!pass) ++fails;
+}
+Params clean() {
+    Params p; p.drive=0; p.preOn=0; p.compOn=0; p.harmOn=0; return p;
+}
+std::vector<float> signal(Params p,float hz,float amp,int fs=48000,int n=48000) {
+    Engine e; e.prepare(fs,p); std::vector<float> v(n);
+    for(int i=0;i<n;++i) {
+        float s=amp*std::sin(2.0*3.141592653589793*hz*i/fs);
+        e.processFrame(&s,1); v[i]=s;
+    }
+    return v;
+}
+double spectral(const std::vector<float>& x,float hz,int fs=48000,int n=24000) {
+    double real=0,imag=0;
+    for(int i=int(x.size())-n;i<int(x.size());++i) {
+        double a=2.0*3.141592653589793*hz*i/fs; real+=x[i]*std::cos(a); imag+=x[i]*std::sin(a);
+    }
+    return 2*std::sqrt(real*real+imag*imag)/n;
+}
+int main() {
+    std::cout<<std::fixed<<std::setprecision(5);
+    {
+        auto p=clean(); p.mix=0; Engine e; e.prepare(48000,p);
+        float maxError=0;
+        for(int i=0;i<200;++i) {
+            float x=i==0?1:0; e.processFrame(&x,1);
+            maxError=std::max(maxError,std::abs(x-(i==Engine::latency?1.f:0.f)));
+        }
+        check(maxError<1e-7,"Dry path exact and latency matched",maxError);
+    }
+    {
+        auto p=clean(); Engine e;e.prepare(48000,p); float max=0; int index=-1;
+        for(int i=0;i<200;++i) {
+            float x=i==0?1:0; e.processFrame(&x,1);
+            if(std::abs(x)>max) { max=std::abs(x);index=i; }
+        }
+        check(index==Engine::latency,"Wet impulse peak at latency",index);
+        auto v=signal(p,1000,0.2f);
+        double g=20*std::log10(spectral(v,1000)/0.2);
+        check(std::abs(g)<0.04,"Flat 1 kHz gain (dB)",g);
+        auto hi=signal(p,18000,0.2f);
+        double high=20*std::log10(spectral(hi,18000)/0.2);
+        check(high>-1.2 && high<0.1,"Baseband 18 kHz gain (dB)",high);
+    }
+    {
+        auto p=clean();p.eqOn=1;p.lmf=1000;p.lmg=9;
+        auto v=signal(p,1000,0.1f); double g=20*std::log10(spectral(v,1000)/0.1);
+        check(std::abs(g-9)<.12,"EQ +9 dB at 1 kHz",g);
+        p.lmg=-9;v=signal(p,1000,0.1f);g=20*std::log10(spectral(v,1000)/0.1);
+        check(std::abs(g+9)<.12,"EQ -9 dB at 1 kHz",g);
+    }
+    {
+        auto p=clean();p.harmOn=1;p.harmonic=100;p.even=100;
+        auto v=signal(p,1000,0.3f);
+        double h2=spectral(v,2000),h3=spectral(v,3000);
+        check(h2>.01&&h2>h3*10,"Even mode produces H2",h2);
+        p.even=0;p.odd=100;v=signal(p,1000,0.3f);
+        h2=spectral(v,2000);h3=spectral(v,3000);
+        check(h3>.003&&h3>h2*10,"Odd mode produces H3",h3);
+        double mean=0;for(int i=24000;i<48000;++i) mean+=v[i]/24000.0;
+        check(std::abs(mean)<1e-4,"Odd mode no steady DC",mean);
+    }
+    {
+        auto p=clean();p.compOn=1;p.reduction=75;Engine e;e.prepare(48000,p);
+        for(int i=0;i<48000*3;++i) {
+            float s[2]{.7f*std::sin(2*pi*1000*i/48000),.2f*std::sin(2*pi*1000*i/48000)};
+            e.processFrame(s,2);
+        }
+        float top=e.reductionDb();
+        for(int i=0;i<48000/10;++i) { float s[2]{};e.processFrame(s,2); }
+        float early=e.reductionDb();
+        for(int i=0;i<48000*2;++i) { float s[2]{};e.processFrame(s,2); }
+        float late=e.reductionDb();
+        check(top>10,"Opto long tone reduction (dB)",top);
+        check(early<top&&early>late&&late>0.5f,"Opto release tail after 2.1 s (dB)",late);
+        p.limit=1;Engine other;other.prepare(48000,p);
+        for(int i=0;i<48000;++i) {float s=.7f*std::sin(2*pi*1000*i/48000);other.processFrame(&s,1);}
+        check(other.reductionDb()>top,"Limit gives greater reduction (dB)",other.reductionDb());
+    }
+    {
+        auto p=clean();p.compOn=1;p.reduction=80;
+        Engine e;e.prepare(48000,p);double err=0;
+        for(int i=0;i<48000;++i) {
+            float s[2]{float(.6*std::sin(2*pi*1000*i/48000)),float(.15*std::sin(2*pi*1000*i/48000))};
+            e.processFrame(s,2);err=std::max(err,double(std::abs(s[0]*.25f-s[1])));
+        }
+        check(err<1e-6,"Linked stereo gain stays matched",err);
+    }
+    {
+        bool ok=true; float peak=0;std::mt19937 gen(80);std::uniform_real_distribution<float> noise(-1,1);
+        for(int fs:{44100,48000,96000,192000}) {
+            Params p;p.input=24;p.drive=100;p.preTrim=12;p.lg=15;p.lmg=15;p.hmg=15;p.hg=15;
+            p.reduction=90;p.limit=1;p.harmonic=100;p.even=100;p.odd=100;
+            Engine e;e.prepare(fs,p);
+            for(int i=0;i<fs/4;++i) {
+                if(i==fs/8) { p.lf=350;p.lmf=3000;p.hmf=9000;p.hf=18000;p.lg=-15;p.lmg=-15;p.hmg=-15;p.hg=-15;e.setParams(p); }
+                float x[2]{noise(gen),noise(gen)}; e.processFrame(x,2);
+                for(float a:x) { ok=ok&&std::isfinite(a);peak=std::max(peak,std::abs(a)); }
+            }
+        }
+        check(ok,"Finite automation 44.1/48/96/192k",peak);
+    }
+    {
+        Params p;p.drive=65;p.reduction=50;p.harmonic=85;p.even=60;p.odd=65;
+        Engine e;e.prepare(48000,p);auto start=std::chrono::steady_clock::now();
+        for(int i=0;i<480000;++i) {float x[2]{.4f*std::sin(2*pi*440*i/48000),.3f};e.processFrame(x,2);}
+        auto elapsed=std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+        std::cout<<"INFO DSP throughput: "<<10/elapsed<<"x real time, stereo 48 kHz on this host\n";
+        // Benchmark is diagnostic rather than timing-flaky pass/fail.
+    }
+    return fails?EXIT_FAILURE:EXIT_SUCCESS;
+}
