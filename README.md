@@ -31,15 +31,15 @@ The 0.2.0 [hardware](docs/hardware-preview.png) and [cel shading](docs/cel-shadi
 | Platform | Plug-in formats | Status |
 | --- | --- | --- |
 | Windows x64 | VST3 | 0.2.0 compilation passed; 0.4.0 DSP regression suite passed locally, new plug-in CI validation pending |
-| macOS Intel + Apple Silicon | Universal VST3, AU (.component) | 0.3.0 universal bundles packaged; AU registration/validation unresolved; 0.4.0 native compilation pending |
+| macOS Apple Silicon | Native arm64 VST3, AU (.component) | 0.4.0 beta: native compilation and format validation via macOS CI |
 | Windows | AU | Not supported by the format/platform |
 | VST2 | — | Not included |
 
-The build uses C++17, CMake 3.22+ and JUCE 8.0.12 (AGPL option). GitHub Actions builds Windows on each normal push; the GitHub macOS runner can be requested on manual dispatch. The 0.2.0 Windows build passed and produced a VST3 artifact. CircleCI compiled universal 0.2.0 VST3/AU but the packaging check failed. The current candidate uses bundle discovery, reads CFBundleExecutable, checks both architectures, verifies an ad-hoc signature, archives both bundles, then runs auval separately. Windows now gates the beta on pluginval 1.0.4 at strictness 5. CI logs determine validation status, not the existence of an archive. No commercial signing certificates or notarization credentials are included.
+The build uses C++17, CMake 3.22+ and JUCE 8.0.12 (AGPL option). GitHub Actions builds Windows on each normal push; the GitHub macOS runner can be requested on manual dispatch. The 0.2.0 Windows build passed and produced a VST3 artifact. CircleCI previously built universal test bundles. This beta targets Apple Silicon (arm64) natively, uses bundle discovery, reads CFBundleExecutable, verifies architecture and an ad-hoc signature, archives both bundles, and runs separate native pluginval and auval gates. Windows now gates the beta on pluginval 1.0.4 at strictness 5. CI logs determine validation status, not the existence of an archive. No commercial signing certificates or notarization credentials are included.
 
 ### Optional CircleCI fallback (macOS)
 
-The opt-in `.circleci/config.yml` builds universal VST3 and AU using Xcode 16.4.0 on an M4 Pro macOS runner. It is disabled on normal pipelines. Connect this repository in CircleCI and trigger the pipeline with boolean parameter `run_macos: true` only if a macOS runner is unavailable via GitHub. Verify the account's plan and credit availability first: this resource class may consume paid credits. See [CircleCI macOS executor documentation](https://circleci.com/docs/guides/execute/using-macos/).
+The opt-in `.circleci/config.yml` builds native Apple Silicon VST3 and AU using Xcode 16.4.0 on an M4 Pro macOS runner. It is disabled on normal pipelines. Connect this repository in CircleCI and trigger the pipeline with boolean parameter `run_macos: true` only if a macOS runner is unavailable via GitHub. Verify the account's plan and credit availability first: this resource class may consume paid credits. See [CircleCI macOS executor documentation](https://circleci.com/docs/guides/execute/using-macos/).
 
 ### Local build
 
@@ -54,7 +54,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 macOS:
 ```sh
-cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
 cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```

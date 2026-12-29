@@ -14,7 +14,7 @@ mkdir -p "$userdir"
 /usr/bin/ditto "$au" "$userdir/Harmonic Preamp 70.component"
 registered() {
   # -al enumerates Audio Units and their locations, triggering a rescan.
-  /usr/bin/auval -al > validation/registered-au.txt 2>&1 || true
+  /usr/bin/arch -arm64 /usr/bin/auval -al > validation/registered-au.txt 2>&1 || true
   grep -E "^${type}[[:space:]]+${subtype}[[:space:]]+${manufacturer}([[:space:]]|$)" validation/registered-au.txt
 }
 refresh() { killall -9 AudioComponentRegistrar 2>/dev/null || true; sleep 3; }
@@ -35,4 +35,4 @@ if ! registered; then
   fi
 fi
 cat validation/registered-au.txt
-/usr/bin/auval -v "$type" "$subtype" "$manufacturer" 2>&1 | tee validation/auval.log
+/usr/bin/arch -arm64 /usr/bin/auval -v "$type" "$subtype" "$manufacturer" 2>&1 | tee validation/auval.log

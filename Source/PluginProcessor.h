@@ -31,7 +31,7 @@ public:
     }
     juce::AudioProcessorValueTreeState state;
     std::atomic<float> agcCompensation{0};
-    std::atomic<bool> agcLearning{false};
+    std::atomic<bool> agcLearning{false}, agcHostBypassed{false};
     std::atomic<float> inputMeter{-90}, outputMeter{-90}, gainReduction{0}, inputVU{-60}, outputVU{-60};
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout();

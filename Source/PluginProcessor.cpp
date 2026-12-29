@@ -58,6 +58,9 @@ void EmberProcessor::prepareToPlay(double fs,int) {
     if(agcRestorePending.exchange(false,std::memory_order_acq_rel)) {
         if(agcRestoreValid.load())engine.restoreAgc(agcRestoreDb.load()); else engine.clearAgc();
     } else if(agcEstimateValid.load()) engine.restoreAgc(agcEstimate.load());
+    agcCompensation.store(engine.agcAppliedDb(),std::memory_order_relaxed);
+    agcLearning.store(engine.agcLearning(),std::memory_order_relaxed);
+    agcHostBypassed.store(false,std::memory_order_relaxed);
     setLatencySamples(ember::Engine::latency);
     inputMeter.store(-90); outputMeter.store(-90); gainReduction.store(0);
     inputVU.store(-60); outputVU.store(-60); inputBallistics.reset();outputBallistics.reset();
@@ -75,6 +78,7 @@ void EmberProcessor::render(juce::AudioBuffer<float>& b,bool hostBypassed) {
     for(int c=channels;c<b.getNumChannels();++c) b.clear(c,0,b.getNumSamples());
     if(channels<1) return;
     auto p=readParams(); if(hostBypassed) p.bypass=1;
+    agcHostBypassed.store(hostBypassed,std::memory_order_relaxed);
     engine.setParams(p);
     if(agcRestorePending.exchange(false,std::memory_order_acq_rel)) {
         if(agcRestoreValid.load())engine.restoreAgc(agcRestoreDb.load(),false); else engine.clearAgc();

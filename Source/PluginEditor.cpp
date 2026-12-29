@@ -423,7 +423,11 @@ void EmberEditor::paint(Graphics& g) {
     }
     opticalMeter(g,{1484,117,224,224});
     drawText(g,"IN "+String(jmax(-90.f,in),1)+" dBFS   OUT "+String(jmax(-90.f,out),1)+" dBFS",{1424,535,340,19},10.6f,whiteInk,Justification::centred);
-    const String agcStatus=processor.agcLearning.load()?"LEARN":String(processor.agcCompensation.load(),1)+" dB";
+    // A parameter may be changed while the transport is stopped; do not show
+    // stale LEARN/trim from the last audio block while the AGC lamp is off.
+    const bool agcEnabled=processor.state.getRawParameterValue("agc")->load()>0.5f;
+    const bool agcBypassed=processor.state.getRawParameterValue("bypass")->load()>0.5f || processor.agcHostBypassed.load();
+    const String agcStatus=!agcEnabled?"OFF":agcBypassed?"PAUSE":processor.agcLearning.load()?"LEARN":String(processor.agcCompensation.load(),1)+" dB";
     drawText(g,agcStatus,{1475,632,120,15},10.2f,whiteInk,Justification::centred,true);
     g.setColour(whiteInk);g.drawHorizontalLine(685,86,816);g.drawHorizontalLine(685,1004,1734);
     if(logo)logo->drawWithin(g,{854,655,112,60},RectanglePlacement::centred,1.f);

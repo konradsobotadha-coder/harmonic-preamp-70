@@ -69,19 +69,19 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Configure universal binary
-        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+      - name: Configure Apple Silicon (arm64)
+        run: cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
       - run: cmake --build build --config Release --target HarmonicPreamp70_VST3 HarmonicPreamp70_AU ember_dsp_tests --parallel 4
       - run: ctest --test-dir build -C Release --output-on-failure
       - name: Verify architecture and package test bundles
         run: bash scripts/package-macos.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: HP70-0.4.0-beta-macOS-Universal
+          name: HP70-0.4.0-beta-macOS-AppleSilicon
           path: dist/
           if-no-files-found: error
-      - name: Apple Audio Unit validation
-        run: bash scripts/validate-au.sh
+      - name: Validate native VST3 and Audio Unit
+        run: bash scripts/validate-macos.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -198,6 +198,58 @@ int main() {
         e.restoreAgc(4);check(e.agcHasEstimate()&&!e.agcLearning()&&std::abs(e.agcAppliedDb()-4)<.001,"AGC recalled trim",e.agcAppliedDb());
     }
     {
+        // The AGC toggle, bypass and learning status must not depend on block size,
+        // DAW GUI state or nonzero compensation.
+        auto p=clean();p.preOn=1;p.input=6;p.agc=1;p.bypass=1;
+        Engine e;e.prepare(48000,p);
+        float err=0;std::array<float,Engine::latency> dry{};int idx=0;
+        for(int i=0;i<144000;++i) {
+            const float ref=.1f*std::sin(2*pi*1000*i/48000);
+            float x=ref;e.processFrame(&x,1);err=std::max(err,std::abs(x-dry[idx]));
+            dry[idx]=ref;idx=(idx+1)%Engine::latency;
+        }
+        check(err<1e-7f&&e.agcLearning()&&!e.agcHasEstimate(),"AGC pauses during full bypass",err);
+        p.bypass=0;e.setParams(p);
+        for(int i=0;i<144000;++i){float x=.1f*std::sin(2*pi*1000*i/48000);e.processFrame(&x,1);}
+        check(!e.agcLearning()&&std::abs(e.agcSavedDb()+6)<.15f,"AGC resumes after bypass",e.agcSavedDb());
+        p.agc=0;e.setParams(p);check(!e.agcLearning()&&!e.agcHasEstimate(),"AGC disables learning and saved estimate");
+        p.agc=1;e.setParams(p);check(e.agcLearning(),"AGC re-enable re-arms learning");
+    }
+    {
+        auto p=clean();p.preOn=1;p.input=9;p.agc=1;
+        Engine e;e.prepare(44100,p);float err=0;
+        for(int i=0;i<44100*4;++i){
+            const float z=.1f*std::sin(2*pi*1000*i/44100);float x[2]{z,z*.25f};e.processFrame(x,2);
+            err=std::max(err,std::abs(x[0]*.25f-x[1]));
+        }
+        check(err<1e-6f&&std::abs(e.agcSavedDb()+9)<.15f,"AGC preserves stereo at 44.1 kHz",err);
+        e.restoreAgc(99);check(e.agcHasEstimate()&&std::abs(e.agcSavedDb()-18)<.001f,"AGC recall bounded to +18 dB",e.agcSavedDb());
+        e.restoreAgc(-99);check(std::abs(e.agcSavedDb()+18)<.001f,"AGC recall bounded to -18 dB",e.agcSavedDb());
+        e.restoreAgc(std::numeric_limits<float>::quiet_NaN());
+        check(std::abs(e.agcSavedDb()+18)<.001f,"Nonfinite AGC recall ignored",e.agcSavedDb());
+        e.clearAgc();check(!e.agcHasEstimate()&&e.agcLearning(),"Invalid AGC estimate clears and learns");
+    }
+    {
+        // Stress the newly added HPF/LPF and AGC automation, also exercising silence,
+        // bypass, meter-safe finite samples, and the most extreme filter frequencies.
+        bool finite=true;float peak=0;std::mt19937 rng(4882);
+        std::uniform_real_distribution<float> noise(-.5f,.5f);
+        for(int rate:{44100,48000,88200,96000,192000}) {
+            auto p=clean();p.agc=1;p.hpOn=1;p.lpOn=1;Engine e;e.prepare(rate,p);
+            for(int i=0;i<rate/3;++i) {
+                if(i%257==0) {
+                    const bool a=(i/257)%2==0;
+                    p.hpFreq=a?20.f:500.f;p.lpFreq=a?20000.f:2000.f;
+                    p.hpOn=a;p.lpOn=!a;p.agc=a;p.eqOn=(i/257)%3!=0;
+                    p.bypass=(i/257)%4==0;p.input=a?9.f:-9.f;p.preOn=1;e.setParams(p);
+                }
+                float x[2]{noise(rng),noise(rng)};e.processFrame(x,2);
+                for(float v:x){finite=finite&&std::isfinite(v);peak=std::max(peak,std::abs(v));}
+            }
+        }
+        check(finite&&peak<64.f,"Cutoff/AGC automation stress 5 rates",peak);
+    }
+    {
         Params p;p.drive=65;p.reduction=50;p.harmonic=85;p.even=60;p.odd=65;
         Engine e;e.prepare(48000,p);auto start=std::chrono::steady_clock::now();
         for(int i=0;i<480000;++i) {float x[2]{.4f*std::sin(2*pi*440*i/48000),.3f};e.processFrame(x,2);}
