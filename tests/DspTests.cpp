@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "ChannelDSP.h"
+#include "GainStep.h"
 #include <chrono>
 #include <cstdlib>
 #include <iomanip>
@@ -250,6 +251,57 @@ int main() {
         check(finite&&peak<64.f,"Cutoff/AGC automation stress 5 rates",peak);
     }
     {
+        // Compare the vectorisation-friendly FIR with the original scalar
+        // reduction over every phase and changing circular-buffer positions.
+        Oversampler os;os.prepare();
+        std::mt19937 rng(719);std::uniform_real_distribution<float> noise(-1,1);
+        float err=0;
+        for(int i=0;i<4096;++i) {
+            for(int c=0;c<2;++c) {
+                auto& ch=os.ch[c];ch.pushUp(noise(rng));ch.pushDown(noise(rng));
+                for(int phase=0;phase<Oversampler::factor;++phase) {
+                    float ref=0;
+                    for(int j=0;j<Oversampler::history;++j)ref+=os.phases[phase][j]*ch.up[ch.ui+j];
+                    err=std::max(err,std::abs(ref-os.interpolate(c,phase)));
+                }
+                float ref=0;
+                for(int j=0;j<Oversampler::taps;++j)ref+=os.h[j]*ch.down[ch.di+j];
+                err=std::max(err,std::abs(ref-os.decimate(c)));
+            }
+        }
+        check(err<2e-6f,"SIMD-friendly FIR vs scalar reference",err);
+    }
+    {
+        Biquad a,b;
+        check(a.configure(Biquad::bell,1000,9,192000),"Biquad configures on first call");
+        for(int i=0;i<256;++i)a.tick(.3f);
+        const auto z1=a.z1,z2=a.z2,b0=a.b0;
+        check(!a.configure(Biquad::bell,1000,9,192000)&&a.z1==z1&&a.z2==z2&&a.b0==b0,
+              "Unchanged filter avoids recalculation");
+        check(a.configure(Biquad::bell,1500,9,192000)&&a.z1==z1&&a.z2==z2&&a.b0!=b0,
+              "Filter update preserves delay state");
+        b.z1=.123;b.z2=-.456;b.copyCoefficientsFrom(a);
+        check(b.b0==a.b0&&b.a2==a.a2&&b.z1==.123&&b.z2==-.456,
+              "Stereo coefficient copy preserves state");
+    }
+    {
+        bool symmetric=true,drag=true,limits=true;
+        for(int i=0;i<5;++i){
+            const auto step=gainStepDb(i);
+            // Existing fractional values remain valid and the change is relative.
+            const double origin=.7;
+            symmetric &= std::abs(gainIncrement(origin,1,step,-24,24)-origin-step)<1e-12;
+            symmetric &= std::abs(gainIncrement(origin,-1,step,-24,24)-origin+step)<1e-12;
+            drag &= std::abs(gainDetent(origin,origin+step*.8,step,-24,24)-(origin+step))<1e-12;
+            drag &= std::abs(gainDetent(origin,origin-step*.8,step,-24,24)-(origin-step))<1e-12;
+            limits &= gainIncrement(12,1,step,-24,12)==12;
+            limits &= gainIncrement(-24,-1,step,-24,12)==-24;
+        }
+        check(symmetric,"Gain step +/- symmetric from recall");
+        check(drag,"Gain drag detents in both directions");
+        check(limits,"Gain steps respect original limits");
+    }
+    {
         Params p;p.drive=65;p.reduction=50;p.harmonic=85;p.even=60;p.odd=65;
         Engine e;e.prepare(48000,p);auto start=std::chrono::steady_clock::now();
         for(int i=0;i<480000;++i) {float x[2]{.4f*std::sin(2*pi*440*i/48000),.3f};e.processFrame(x,2);}
@@ -259,3 +311,4 @@ int main() {
     }
     return fails?EXIT_FAILURE:EXIT_SUCCESS;
 }
+

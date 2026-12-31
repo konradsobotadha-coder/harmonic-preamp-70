@@ -36,6 +36,9 @@ public:
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout makeLayout();
     ember::Params readParams() const;
+    // APVTS parameters live for the lifetime of the processor. Resolve IDs
+    // only during construction, not on the real-time render path.
+    std::array<std::atomic<float>*,30> rawParams{};
     void render(juce::AudioBuffer<float>&, bool hostBypassed);
     ember::Engine engine;
     std::atomic<float> agcEstimate{0}, agcRestoreDb{0};
@@ -43,3 +46,4 @@ private:
     ember::VuMeter inputBallistics, outputBallistics;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EmberProcessor)
 };
+

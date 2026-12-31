@@ -28,7 +28,7 @@ jobs:
           command: bash scripts/package-macos.sh
       - store_artifacts:
           path: dist
-          destination: HP70-macOS-0.4.0-beta-AppleSilicon
+          destination: HP70-macOS-0.4.1-beta-AppleSilicon
       - run:
           name: Validate native VST3 and Audio Unit
           command: bash scripts/validate-macos.sh
@@ -40,3 +40,4 @@ workflows:
     when: << pipeline.parameters.run_macos >>
     jobs:
       - macos-apple-silicon
+

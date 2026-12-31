@@ -28,29 +28,51 @@ APVTS::ParameterLayout EmberProcessor::makeLayout() {
     f("mix","Wet Mix",0,100,100,.1f,"%"); f("output","Output",-24,12,0,.1f,"dB");
     b("bypass","Bypass",false);
     l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("theme",1),"Panel",
-        juce::StringArray{"Hardware","Cel Shading"},1));
+        juce::StringArray{"Hardware","Cel Shading"},0));
     l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("meterMode",1),"Meter Source",
         juce::StringArray{"OUT VU","IN VU","GAIN RED."},0));
     // Append new parameters with a later JUCE version hint to protect existing AU parameter ordering.
     f("hpFreq","EQ High Pass",20,500,60,1,"Hz",80,2); b("hpOn","EQ High Pass Enabled",false,2);
     f("lpFreq","EQ Low Pass",2000,20000,16000,1,"Hz",8000,2); b("lpOn","EQ Low Pass Enabled",false,2);
     b("agc","Automatic Gain Compensation",false,2);
+    // UI detent preference; never changes the original gain automation ranges.
+    l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("gainStep",3),"Gain Step",
+        juce::StringArray{"1 dB","3 dB","5 dB","7 dB","10 dB"},0));
     return l;
+}
+namespace {
+struct ParamBinding {
+    const char* id;
+    float ember::Params::*member;
+};
+#define EMBER_BIND(id) {#id,&ember::Params::id}
+constexpr ParamBinding bindings[]{
+    EMBER_BIND(input), EMBER_BIND(drive), EMBER_BIND(preTrim), EMBER_BIND(preOn),
+    EMBER_BIND(lf), EMBER_BIND(lg), EMBER_BIND(lmf), EMBER_BIND(lmg),
+    EMBER_BIND(hmf), EMBER_BIND(hmg), EMBER_BIND(hf), EMBER_BIND(hg), EMBER_BIND(eqOn),
+    EMBER_BIND(hpFreq), EMBER_BIND(hpOn), EMBER_BIND(lpFreq), EMBER_BIND(lpOn),
+    EMBER_BIND(reduction), EMBER_BIND(makeup), EMBER_BIND(limit), EMBER_BIND(sc), EMBER_BIND(compOn),
+    EMBER_BIND(even), EMBER_BIND(odd), EMBER_BIND(harmonic), EMBER_BIND(harmOn),
+    EMBER_BIND(mix), EMBER_BIND(output), EMBER_BIND(bypass), EMBER_BIND(agc)
+};
+#undef EMBER_BIND
 }
 EmberProcessor::EmberProcessor() :
     AudioProcessor(BusesProperties().withInput("Input",juce::AudioChannelSet::stereo(),true)
                                      .withOutput("Output",juce::AudioChannelSet::stereo(),true)),
-    state(*this,nullptr,"EmberlineState",makeLayout()) {}
+    state(*this,nullptr,"EmberlineState",makeLayout()) {
+    static_assert(sizeof(bindings)/sizeof(bindings[0])==std::tuple_size<decltype(rawParams)>::value,
+                  "Parameter cache and bindings must have the same size");
+    for(size_t i=0;i<rawParams.size();++i) {
+        rawParams[i]=state.getRawParameterValue(bindings[i].id);
+        jassert(rawParams[i]!=nullptr);
+    }
+}
 ember::Params EmberProcessor::readParams() const {
     ember::Params p;
-#define EMBER_READ(id) p.id=state.getRawParameterValue(#id)->load(std::memory_order_relaxed)
-    EMBER_READ(input); EMBER_READ(drive); EMBER_READ(preTrim); EMBER_READ(preOn);
-    EMBER_READ(lf); EMBER_READ(lg); EMBER_READ(lmf); EMBER_READ(lmg); EMBER_READ(hmf); EMBER_READ(hmg);
-    EMBER_READ(hf); EMBER_READ(hg); EMBER_READ(eqOn);
-    EMBER_READ(hpFreq); EMBER_READ(hpOn); EMBER_READ(lpFreq); EMBER_READ(lpOn); EMBER_READ(reduction); EMBER_READ(makeup);
-    EMBER_READ(limit); EMBER_READ(sc); EMBER_READ(compOn); EMBER_READ(even); EMBER_READ(odd);
-    EMBER_READ(harmonic); EMBER_READ(harmOn); EMBER_READ(mix); EMBER_READ(output); EMBER_READ(bypass); EMBER_READ(agc);
-#undef EMBER_READ
+    for(size_t i=0;i<rawParams.size();++i)
+        if(auto* value=rawParams[i])
+            p.*(bindings[i].member)=value->load(std::memory_order_relaxed);
     return p;
 }
 void EmberProcessor::prepareToPlay(double fs,int) {
@@ -129,3 +151,4 @@ void EmberProcessor::setStateInformation(const void* data,int size) {
 }
 juce::AudioProcessorEditor* EmberProcessor::createEditor() { return new EmberEditor(*this); }
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new EmberProcessor; }
+

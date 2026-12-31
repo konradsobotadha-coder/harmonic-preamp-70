@@ -13,7 +13,7 @@ The code is a first-pass **black-box behavioral design**, not a component model,
 | Matrix | Even residual of bounded squared waveform (8 Hz DC removal) and odd soft-transfer residual; separate amounts and master blend | Harmonic color adjustable separately from preamp and gain reduction |
 | Output | aligned dry/wet blend, output level and host bypass | Level-matched comparison, parallel processing |
 
-All stages are processed at 4× an engine's host sample rate. The 129-tap Blackman-windowed sinc FIR interpolator and decimator have a combined delay of 32 base-rate samples. Coefficient updates occur only during parameter changes, at control rate; parameters are smoothed over ~18 ms. IIR history and FIR storage are fixed-size. The core is independent of JUCE. The processor wrapper handles automation, transport state and latency reporting.
+All stages are processed at 4× an engine's host sample rate. The 129-tap Blackman-windowed sinc FIR interpolator and decimator have a combined delay of 32 base-rate samples. Coefficient updates occur only during parameter changes, at control rate; unchanged individual bands are cached, and FIR dot products use four independent accumulator chains without fast-math; parameters are smoothed over ~18 ms. IIR history and FIR storage are fixed-size. The core is independent of JUCE. The processor wrapper handles automation, transport state and latency reporting.
 
 ### Reference goals (publicly described characteristics, not transferred code)
 
@@ -43,3 +43,4 @@ A publicly viewable patent is **not** necessarily a license to practice an inven
 - The FIR oversampling path has small near-Nyquist response differences relative to dry. Tests confirm 18 kHz response at 48 kHz is very close to flat, not universal transparency at every rate.
 - Fixed 4× oversampling; no low-resource switch yet, no numerical double-processing host path, no true-peak meter.
 - No pluginval results yet. The redesigned GUI features the same geometry in two shading styles; it has not yet been validated in a running DAW. The displayed VU response is an RMS-based visual approximation, not an instrument certification.
+

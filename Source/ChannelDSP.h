@@ -60,7 +60,12 @@ struct OnePole {
 struct Biquad {
     double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
     enum Type { lowShelf, bell, highShelf, highPass, lowPass };
-    void configure(Type type, float freq, float gain, float fs) {
+    // During parameter ramps, unchanged bands need no transcendental work.
+    // The delay state is never reset by a coefficient update.
+    bool configure(Type type, float freq, float gain, float fs) {
+        if(configured && type==lastType && freq==lastFreq && gain==lastGain && fs==lastRate)
+            return false;
+        configured=true;lastType=type;lastFreq=freq;lastGain=gain;lastRate=fs;
         const double A=std::pow(10.0, double(gain)/40.0);
         const double w=2.0*3.141592653589793*clamp(freq,10.f,fs*0.45f)/fs;
         const double c=std::cos(w), s=std::sin(w);
@@ -92,10 +97,18 @@ struct Biquad {
             }
         }
         b0=n0/d0;b1=n1/d0;b2=n2/d0;a1=d1/d0;a2=d2/d0;
+        return true;
+    }
+    void copyCoefficientsFrom(const Biquad& src) {
+        b0=src.b0;b1=src.b1;b2=src.b2;a1=src.a1;a2=src.a2;
     }
     float tick(float x) {
         double y=b0*x+z1; z1=b1*x-a1*y+z2; z2=b2*x-a2*y; return float(y);
     }
+private:
+    bool configured=false;
+    Type lastType=bell;
+    float lastFreq=0,lastGain=0,lastRate=0;
 };
 
 // Gain matching: compare time-aligned input and pre-output mixed signal, using a
@@ -194,13 +207,29 @@ struct Oversampler {
         }
         for(int i=0;i<taps;++i) { h[i]/=float(sum); phases[i%factor][i/factor]=factor*h[i]; }
     }
+    // Independent accumulator chains let compilers use portable SIMD without
+    // enabling unsafe fast-math. All taps, coefficients and delay remain intact.
+    template<int N>
+    static float dot(const float* coefficients,const float* x) {
+        float a=0,b=0,c=0,d=0;
+        int j=0;
+        for(;j+3<N;j+=4) {
+            a+=coefficients[j]*x[j];
+            b+=coefficients[j+1]*x[j+1];
+            c+=coefficients[j+2]*x[j+2];
+            d+=coefficients[j+3]*x[j+3];
+        }
+        float y=(a+b)+(c+d);
+        for(;j<N;++j)y+=coefficients[j]*x[j];
+        return y;
+    }
     float interpolate(int c,int p) const {
-        const auto& a=ch[c]; const float* x=a.up.data()+a.ui;
-        float y=0; for(int j=0;j<history;++j) y+=phases[p][j]*x[j]; return y;
+        const auto& a=ch[c];
+        return dot<history>(phases[p].data(),a.up.data()+a.ui);
     }
     float decimate(int c) const {
-        const auto& a=ch[c]; const float* x=a.down.data()+a.di;
-        float y=0; for(int j=0;j<taps;++j) y+=h[j]*x[j]; return y;
+        const auto& a=ch[c];
+        return dot<taps>(h.data(),a.down.data()+a.di);
     }
 };
 
@@ -276,7 +305,7 @@ public:
             const float slowRel=slowReleaseShort+(slowReleaseLong-slowReleaseShort)*memory;
             tail=slew(tail,desired,desired>tail?slowAttack:slowRel);
             gr=std::max(fast,0.50f*fast+0.50f*tail)*compWet;
-            const float gain=db(-gr)*compGain;
+            const float gain=gr==0.f?compGain:db(-gr)*compGain;
             for(int c=0;c<channels;++c) {
                 auto& s=channel[c];
                 float y=x[c]*gain;
@@ -349,18 +378,15 @@ private:
         preNorm=1.f/(preK*(1.f-preBiasT*preBiasT));
         const float eq=clamp(p.eqOn,0,1);
         hpWet=eq*clamp(p.hpOn,0,1); lpWet=eq*clamp(p.lpOn,0,1);
-        channel[0].hp.configure(Biquad::highPass,p.hpFreq,0,fs);
-        channel[0].lp.configure(Biquad::lowPass,p.lpFreq,0,fs);
-        auto copyCoefficients=[](Biquad& dst,const Biquad& src){dst.b0=src.b0;dst.b1=src.b1;dst.b2=src.b2;dst.a1=src.a1;dst.a2=src.a2;};
-        copyCoefficients(channel[1].hp,channel[0].hp);copyCoefficients(channel[1].lp,channel[0].lp);
-        channel[0].eq[0].configure(Biquad::lowShelf,p.lf,p.lg*eq,fs);
-        channel[0].eq[1].configure(Biquad::bell,p.lmf,p.lmg*eq,fs);
-        channel[0].eq[2].configure(Biquad::bell,p.hmf,p.hmg*eq,fs);
-        channel[0].eq[3].configure(Biquad::highShelf,p.hf,p.hg*eq,fs);
-        for(int i=0;i<4;++i) {
-            auto& dst=channel[1].eq[i]; const auto& src=channel[0].eq[i];
-            dst.b0=src.b0; dst.b1=src.b1; dst.b2=src.b2; dst.a1=src.a1; dst.a2=src.a2;
-        }
+        auto updatePair=[&](Biquad& left,Biquad& right,Biquad::Type type,float freq,float gain) {
+            if(left.configure(type,freq,gain,fs))right.copyCoefficientsFrom(left);
+        };
+        updatePair(channel[0].hp,channel[1].hp,Biquad::highPass,p.hpFreq,0);
+        updatePair(channel[0].lp,channel[1].lp,Biquad::lowPass,p.lpFreq,0);
+        updatePair(channel[0].eq[0],channel[1].eq[0],Biquad::lowShelf,p.lf,p.lg*eq);
+        updatePair(channel[0].eq[1],channel[1].eq[1],Biquad::bell,p.lmf,p.lmg*eq);
+        updatePair(channel[0].eq[2],channel[1].eq[2],Biquad::bell,p.hmf,p.hmg*eq);
+        updatePair(channel[0].eq[3],channel[1].eq[3],Biquad::highShelf,p.hf,p.hg*eq);
         threshold=-48.f*clamp(p.reduction*0.01f,0,1);
         // No reduction at zero; ramp in smoothly at the first 3 percent.
         compWet=clamp(p.compOn,0,1)*clamp(p.reduction/3.f,0,1);
@@ -376,3 +402,4 @@ private:
     }
 };
 }
+

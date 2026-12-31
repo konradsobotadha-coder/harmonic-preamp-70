@@ -21,8 +21,22 @@ private:
         void drawToggleButton(juce::Graphics&,juce::ToggleButton&,bool,bool) override;
         void drawLinearSlider(juce::Graphics&,int,int,int,int,float,float,float,const juce::Slider::SliderStyle,juce::Slider&) override;
     };
+    class HardwareSlider final : public juce::Slider {
+    public:
+        void setGainStep(double db) { step=db; }
+        double snapValue(double attempted,DragMode mode) override;
+        void mouseDown(const juce::MouseEvent&) override;
+        void mouseWheelMove(const juce::MouseEvent&,const juce::MouseWheelDetails&) override;
+        bool keyPressed(const juce::KeyPress&) override;
+    private:
+        bool isGain() const { return getName()=="input" || getName()=="output"; }
+        void nudge(int direction);
+        double step=1.,origin=0.;
+        float wheelAmount=0.f;
+        juce::Time lastWheelTime{};
+    };
     struct Knob {
-        juce::Slider slider;
+        HardwareSlider slider;
         juce::Label label;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
     };
@@ -35,10 +49,11 @@ private:
     juce::Component controls;
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<Switch>> switches;
-    juce::ComboBox theme;
+    juce::ComboBox theme,gainStep;
     juce::Slider meterMode;
     std::unique_ptr<juce::Drawable> logo;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> themeAttachment;
+    juce::Image staticPanel;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> themeAttachment,gainStepAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> meterAttachment;
     bool lastCel=false;
     float in=-90,out=-90,gr=0,vuIn=-60,vuOut=-60;
@@ -46,9 +61,12 @@ private:
     void addKnob(const char* parameter,const char* caption,const char* suffix,juce::Rectangle<int>);
     void addSwitch(const char* parameter,const char* caption,juce::Rectangle<int>);
     void updateTheme();
+    void updateGainStep();
     void timerCallback() override;
+    void drawStaticPanel(juce::Graphics&);
     void panel(juce::Graphics&,juce::Rectangle<float>,const juce::String&,const juce::String&);
     void meter(juce::Graphics&,juce::Rectangle<float>,float,const juce::String&);
     void opticalMeter(juce::Graphics&,juce::Rectangle<float>);
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EmberEditor)
 };
+
