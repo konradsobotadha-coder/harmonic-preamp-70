@@ -116,9 +116,13 @@ void EmberEditor::PanelLook::loadHardwareImages() {
     silverKnob=ImageCache::getFromMemory(BinaryData::silver_knob_png,BinaryData::silver_knob_pngSize);
     reference=ImageCache::getFromMemory(BinaryData::approved_panel_png,BinaryData::approved_panel_pngSize);
     jassert(reference.isValid() && reference.getWidth()==hp70ref::width && reference.getHeight()==hp70ref::height);
-    reference=hp70ref::withHarmonicsPatina(reference);
+    const auto rawReference=reference;
+    const auto oliveEnamel=ImageCache::getFromMemory(BinaryData::harmonics_olive_enamel_png,
+                                                     BinaryData::harmonics_olive_enamel_pngSize);
+    jassert(oliveEnamel.isValid());
+    reference=hp70ref::withHarmonicsPatina(rawReference,oliveEnamel);
     cleanReferenceMeter=hp70ref::clearNeedle(reference);
-    largeSwitchSprites=hp70ref::makeLargeSwitchSprites(reference);
+    largeSwitchSprites=hp70ref::makeLargeSwitchSprites(reference,rawReference);
 }
 void EmberEditor::PanelLook::drawRotarySlider(Graphics& g,int x,int y,int w,int h,float pos,float start,float end,Slider& slider) {
     const auto name=slider.getName();

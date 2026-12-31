@@ -9,23 +9,26 @@
 
 namespace hp70ref {
 constexpr int width = 1536, height = 591;
-inline juce::Image withHarmonicsPatina(const juce::Image& original) {
-    if(!original.isValid()||original.getWidth()!=width||original.getHeight()!=height)
+inline juce::Image withHarmonicsPatina(const juce::Image& original,const juce::Image& texture) {
+    if(!original.isValid()||original.getWidth()!=width||original.getHeight()!=height||
+       !texture.isValid()||texture.getWidth()!=harmonicsWidth||texture.getHeight()!=harmonicsHeight)
         return original;
     auto worn=original.createCopy();
-    // A once-per-editor texture operation, never part of the audio thread.
-    // Do not mutate the cached original, nor a single protected pixel.
-    for(int y=50;y<=483;++y)for(int x=1022;x<=1222;++x) {
-        if(!isHarmonicsBareMetal(x,y))continue;
-        const auto src=original.getPixelAt(x,y);
-        const FinishRGB rgb{float(src.getRed()),float(src.getGreen()),float(src.getBlue())};
-        const auto altered=harmonicsPatinaPixel(x,y,rgb);
-        if(altered.r==rgb.r && altered.g==rgb.g && altered.b==rgb.b)continue;
-        worn.setPixelAt(x,y,juce::Colour::fromRGBA(
-            juce::uint8(juce::roundToInt(altered.r)),
-            juce::uint8(juce::roundToInt(altered.g)),
-            juce::uint8(juce::roundToInt(altered.b)),src.getAlpha()));
-    }
+    // The embedded, photo-real olive enamel swatch is used only beneath
+    // original HARMONICS ink and hardware. No audio-thread texture work.
+    for(int y=harmonicsTop;y<harmonicsTop+harmonicsHeight;++y)
+        for(int x=harmonicsLeft;x<harmonicsLeft+harmonicsWidth;++x) {
+            const auto src=original.getPixelAt(x,y);
+            const auto paint=texture.getPixelAt(x-harmonicsLeft,y-harmonicsTop);
+            const FinishRGB rgb{float(src.getRed()),float(src.getGreen()),float(src.getBlue())};
+            const FinishRGB enamel{float(paint.getRed()),float(paint.getGreen()),float(paint.getBlue())};
+            const auto altered=harmonicsEnamelPixel(x,y,rgb,enamel);
+            if(altered.r==rgb.r && altered.g==rgb.g && altered.b==rgb.b)continue;
+            worn.setPixelAt(x,y,juce::Colour::fromRGBA(
+                juce::uint8(juce::roundToInt(altered.r)),
+                juce::uint8(juce::roundToInt(altered.g)),
+                juce::uint8(juce::roundToInt(altered.b)),src.getAlpha()));
+        }
     return worn;
 }
 
@@ -97,8 +100,9 @@ inline juce::Colour samplePhoto(const juce::Image& image,float x,float y) {
         .interpolatedWith(image.getPixelAt(ix,iy+1)
         .interpolatedWith(image.getPixelAt(ix+1,iy+1),fx),fy);
 }
-inline juce::Image makeHorizontalSwitchSprite(const juce::Image& image,const Switch& s,bool first) {
-    if(!image.isValid())return {};
+inline juce::Image makeHorizontalSwitchSprite(const juce::Image& image,const juce::Image& original,
+                                                      const Switch& s,bool first) {
+    if(!image.isValid()||!original.isValid())return {};
     const auto b=largeSpriteBounds(s);
     juce::Image sprite(juce::Image::ARGB,b.getWidth(),b.getHeight(),true);
     for(int y=0;y<b.getHeight();++y)for(int x=0;x<b.getWidth();++x) {
@@ -107,12 +111,15 @@ inline juce::Image makeHorizontalSwitchSprite(const juce::Image& image,const Swi
         // The photographed shaft occludes the left half of the mount. Its
         // unobstructed right half supplies the same brass ring and panel
         // texture; the socket itself stays identical in both positions.
-        const auto socket=image.getPixelAt(s.x+std::abs(dx),py);
+        const auto socket=juce::String(s.id)=="harmOn"
+            ? image.getPixelAt(px,py).interpolatedWith(
+                original.getPixelAt(s.x+std::abs(dx),py),harmonicsSocketMatte(float(dx),float(dy)))
+            : image.getPixelAt(s.x+std::abs(dx),py);
         const auto mapped=mapHorizontalLever(float(dx),float(dy),
                   s.photographedTipX-float(s.x),s.photographedTipY-float(s.y),first);
         auto colour=socket;
         if(mapped.coverage>0.f) {
-            const auto metal=samplePhoto(image,s.x+mapped.sourceX,s.y+mapped.sourceY);
+            const auto metal=samplePhoto(original,s.x+mapped.sourceX,s.y+mapped.sourceY);
             colour=socket.interpolatedWith(metal,mapped.coverage);
         }
         sprite.setPixelAt(x,y,colour);
@@ -120,11 +127,11 @@ inline juce::Image makeHorizontalSwitchSprite(const juce::Image& image,const Swi
     return sprite;
 }
 using LargeSwitchSprites=std::array<std::array<juce::Image,2>,4>;
-inline LargeSwitchSprites makeLargeSwitchSprites(const juce::Image& image) {
+inline LargeSwitchSprites makeLargeSwitchSprites(const juce::Image& image,const juce::Image& original) {
     LargeSwitchSprites result;
     for(size_t i=0;i<result.size();++i) {
-        result[i][0]=makeHorizontalSwitchSprite(image,switches[i],true);
-        result[i][1]=makeHorizontalSwitchSprite(image,switches[i],false);
+        result[i][0]=makeHorizontalSwitchSprite(image,original,switches[i],true);
+        result[i][1]=makeHorizontalSwitchSprite(image,original,switches[i],false);
     }
     return result;
 }
@@ -159,7 +166,12 @@ inline void drawLamp(juce::Graphics& g,const juce::Image& image,const Switch& s,
     // their brass rim. Copy a same-state lamp from its own original location.
     const int sx=active==s.referenceLamp?s.lampX:(active?513:297);
     const int sy=active==s.referenceLamp?s.lampY:443;
-    patch(g,image,{sx-r,sy-r,r*2+1,r*2+1},dst);
+    if(juce::String(s.id)=="harmOn"&&!active) {
+        juce::Graphics::ScopedSaveState save(g);
+        juce::Path lens;lens.addEllipse(dst.toFloat().reduced(.6f));
+        g.reduceClipRegion(lens);
+        patch(g,image,{sx-r,sy-r,r*2+1,r*2+1},dst);
+    } else patch(g,image,{sx-r,sy-r,r*2+1,r*2+1},dst);
 }
 inline void smallLever(juce::Graphics& g,float x,float y,float dx,float dy,float length=9.0f) {
     using namespace juce;

@@ -41,12 +41,16 @@ candidates, not release candidates.
 
 ## HARMONICS finish revision
 
-At the user's request the HARMONICS module alone has a pronounced, deterministic
-layer of clustered oxide, flaking corrosion and irregular metal scuffs applied to bare dark metal. The original photograph
-remains the embedded source. The title, rule, scale numerals, legends,
-fasteners, controls, lamps, surrounding rim and every other module are
-protected by a measured mask and original-pixel luminance guard. The mask
-feathers the patina inward; scratches have individuated curvature, intermittent
-exposed metal, variable width and recessed shadows. The editor
-smoke test checks the actual native protected pixels and the exact localized
-texture against the original. No DSP or parameter geometry changes.
+The user approved a separate, original photoreal weathered olive-gray enamel
+material with reddish-brown corrosion, chipped paint, scratches, drips and
+abrasions. It is embedded at the measured 207 × 502 pixel faceplate size as
+`assets/harmonics_olive_enamel.png`. Only the HARMONICS plate receives the
+new material; the reference photograph remains unchanged. Original title,
+scale marks and legends are retained without re-typesetting. Bright ink cores
+and original hardware pixels are protected; only antialiased glyph edges
+and contact shadows are recomposited against the olive enamel. The four
+fasteners, outer rim, knobs, horizontally travelling toggle, lamp and all
+other modules retain their existing construction, bounds and parameter states.
+The native-editor smoke test checks the protected static pixels, the
+localized material and both horizontal lever positions. No DSP or parameter
+changes. A new native screenshot is required before visual release approval.

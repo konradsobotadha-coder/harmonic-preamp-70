@@ -67,34 +67,42 @@ void compareStatic(const juce::Image& image) {
     check(ref.isValid()&&image.getWidth()==hp70ref::width&&image.getHeight()==hp70ref::height,
          "Original approved image dimensions");
     if(!ref.isValid()||!image.isValid())return;
-    const auto expected=hp70ref::withHarmonicsPatina(ref);
+    const auto texture=juce::ImageCache::getFromMemory(BinaryData::harmonics_olive_enamel_png,
+        BinaryData::harmonics_olive_enamel_pngSize);
+    check(texture.isValid() && texture.getWidth()==hp70ref::harmonicsWidth &&
+          texture.getHeight()==hp70ref::harmonicsHeight,"Approved olive-enamel texture dimensions");
+    if(!texture.isValid())return;
+    const auto expected=hp70ref::withHarmonicsPatina(ref,texture);
     const auto distance=[](juce::Colour a,juce::Colour b) {
         return std::max({std::abs(int(a.getRed())-int(b.getRed())),
             std::abs(int(a.getGreen())-int(b.getGreen())),std::abs(int(a.getBlue())-int(b.getBlue()))});
     };
-    int changed=0,protectedChanges=0,outsideChanges=0,peak=0,protectedNativeMismatch=0;
+    int changed=0,protectedChanges=0,outsideChanges=0,peak=0,protectedNativeMismatch=0,inkCore=0;
     for(int y=0;y<hp70ref::height;++y)for(int x=0;x<hp70ref::width;++x) {
         const auto src=ref.getPixelAt(x,y);
         const auto worn=expected.getPixelAt(x,y);
-        const bool bare=hp70ref::isHarmonicsBareMetal(x,y);
+        const hp70ref::FinishRGB rgb{float(src.getRed()),float(src.getGreen()),float(src.getBlue())};
+        const bool plate=hp70ref::isHarmonicsPlate(x,y);
+        const bool protectedPixel=hp70ref::isHarmonicsProtectedPixel(x,y,rgb);
+        if(plate && hp70ref::isHarmonicsInkCore(x,y,rgb))++inkCore;
         if(src!=worn) {
             ++changed;
             peak=std::max(peak,distance(src,worn));
-            if(!bare || std::max({src.getRed(),src.getGreen(),src.getBlue()})>48)
-                ++protectedChanges;
-            if(x<1012||x>=1233||y>=509)++outsideChanges;
+            if(protectedPixel)++protectedChanges;
+            if(!plate)++outsideChanges;
         }
-        // Check every non-moving protected pixel of this specific module in
-        // the actual native editor render, including all printed legends.
-        if(x>=1012&&x<1233&&y<509&&!bare&&!hp70ref::isDynamic(x,y)
+        // Every protected non-moving HARMONICS pixel, including original
+        // bright ink and stationary hardware, must match the photograph.
+        if(plate&&protectedPixel&&!hp70ref::isDynamic(x,y)
            &&distance(src,image.getPixelAt(x,y))>2)++protectedNativeMismatch;
     }
-    std::cout<<"HARMONICS patina: "<<changed<<" altered metal pixels; maximum channel delta "<<peak
+    std::cout<<"HARMONICS olive enamel: "<<changed<<" altered plate pixels; maximum channel delta "<<peak
              <<"; outside module "<<outsideChanges<<"; protected "<<protectedChanges
+             <<"; original ink core pixels "<<inkCore
              <<"; native protected mismatches "<<protectedNativeMismatch<<"\n";
-    check(changed>=12000&&changed<=34000&&peak<=165,"Strong localized patina and convincing metal scratches");
+    check(changed>=75000&&changed<=105000&&inkCore>=1400,"Approved olive enamel covers the faceplate beneath original ink");
     check(outsideChanges==0 && protectedChanges==0,
-          "Only HARMONICS bare metal altered; printed legends, hardware and all other modules untouched");
+          "Only HARMONICS plate altered; original ink cores, hardware and all other modules untouched");
     check(protectedNativeMismatch==0,"All protected HARMONICS static pixels match original in native render");
     int count=0,matches=0;
     for(int y=3;y<hp70ref::height-3;y+=3)for(int x=3;x<hp70ref::width-3;x+=3) {
@@ -103,7 +111,7 @@ void compareStatic(const juce::Image& image) {
     }
     const double similarity=count>0?double(matches)/count:0.;
     std::cout<<"Photographic static pixels >= visual tolerance: "<<similarity*100.<<"% ("<<matches<<"/"<<count<<")\n";
-    check(similarity>=.999,"Static artwork matches approved image plus localized HARMONICS patina");
+    check(similarity>=.999,"Static artwork matches approved image plus localized HARMONICS olive enamel");
 }
 juce::Image renderState(bool active,bool eqEnabled,bool filters,const char* filename,bool geometry,bool compare) {
     EmberProcessor p;
