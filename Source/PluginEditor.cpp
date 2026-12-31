@@ -117,6 +117,7 @@ void EmberEditor::PanelLook::loadHardwareImages() {
     reference=ImageCache::getFromMemory(BinaryData::approved_panel_png,BinaryData::approved_panel_pngSize);
     jassert(reference.isValid() && reference.getWidth()==hp70ref::width && reference.getHeight()==hp70ref::height);
     cleanReferenceMeter=hp70ref::clearNeedle(reference);
+    largeSwitchSprites=hp70ref::makeLargeSwitchSprites(reference);
 }
 void EmberEditor::PanelLook::drawRotarySlider(Graphics& g,int x,int y,int w,int h,float pos,float start,float end,Slider& slider) {
     const auto name=slider.getName();
@@ -231,7 +232,7 @@ void EmberEditor::PanelLook::drawToggleButton(Graphics& g,ToggleButton& b,bool h
     const auto bounds=b.getLocalBounds().toFloat();const bool active=b.getToggleState();
     const auto name=b.getName();
     if(!cel) if(const auto* placement=hp70ref::sw(name)){
-        hp70ref::drawSwitch(g,reference,*placement,active,eqEnabled);return;
+        hp70ref::drawSwitch(g,reference,largeSwitchSprites,*placement,active,eqEnabled);return;
     }
     const auto spec=ember::panelSwitch(name.toRawUTF8(),active,eqEnabled);
     if(spec.axis==ember::SwitchAxis::horizontal) {

@@ -14,7 +14,10 @@ available from a right-click on the footer (and its existing session parameter).
 Switch geometry:
 
 * PREAMP, COMP/LIMIT, COMP ON/OFF, HARMONICS and MASTER IN/BYPASS:
-  horizontal left/right travel; distinct COMP sockets.
+  strictly horizontal left/right travel (both lever-tip centres share the
+  socket Y coordinate, never diagonally up-left or up-right); distinct COMP
+  sockets. The four large switches sample the original photographed brass
+  shaft onto this axis over their fixed reconstructed mounts.
 * HPF, EQ and LPF: vertical up/down travel.
 * AGC: square push button with a separate status lamp.
 * GR/IN/OUT: three-position mechanical meter selector (host parameter order
@@ -28,7 +31,8 @@ Dynamic controls, the corrected IN/BYPASS engraving and the moving needle
 necessarily differ from the static source at non-reference values. A native
 editor smoke test renders the reference state, all-on, bypassed and EQ-off
 states and verifies separate sockets, lamp states, control geometry,
-movement and matching static source pixels outside moving elements.
+movement, horizontal lever-tip direction and fixed off-axis pixels, and
+matching static source pixels outside moving elements.
 
 The release job requires explicit visual approval in addition to passing
 DSP/host/platform tests. Until the user approves an actual native-editor

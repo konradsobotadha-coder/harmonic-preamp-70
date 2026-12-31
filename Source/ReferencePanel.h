@@ -2,6 +2,8 @@
 #pragma once
 #include <JuceHeader.h>
 #include "PanelSwitch.h"
+#include "HorizontalLever.h"
+#include <array>
 #include <cmath>
 
 namespace hp70ref {
@@ -32,15 +34,16 @@ struct Switch {
     int x,y,lampX,lampY;
     int left,top,w,h;
     bool large,referenceLamp;
+    float photographedTipX=0.f,photographedTipY=0.f;
     juce::Rectangle<int> bounds() const {return {left,top,w,h};}
 };
 // Exactly separate socket locations for COMP/LIMIT and compressor enable.
 // Each lamp is painted from actual parameter state, not the baked photograph.
 inline constexpr Switch switches[] {
-    {"preOn",84,462,156,462,51,438,121,50,true,true},
-    {"limit",835,453,0,0,806,429,59,48,true,false},
-    {"compOn",934,453,984,449,906,429,94,48,true,true},
-    {"harmOn",1101,453,1160,450,1073,429,101,48,true,true},
+    {"preOn",84,462,156,462,51,438,121,50,true,true,63.5f,449.0f},
+    {"limit",835,453,0,0,806,429,59,48,true,false,815.0f,439.0f},
+    {"compOn",934,453,984,449,906,429,94,48,true,true,914.0f,441.0f},
+    {"harmOn",1101,453,1160,450,1073,429,101,48,true,true,1082.5f,438.5f},
     {"hpOn",265,443,297,443,248,428,64,32,false,false},
     {"eqOn",481,443,513,443,464,428,64,32,false,true},
     {"lpOn",585,443,617,443,568,428,64,32,false,false},
@@ -56,22 +59,53 @@ inline juce::Rectangle<int> movingMeterBounds() { return {1287,62,198,89}; }
 inline juce::Rectangle<int> masterLegendBounds() { return {1438,409,83,19}; }
 
 inline void patch(juce::Graphics& g,const juce::Image& image,juce::Rectangle<int> src,
-                  juce::Rectangle<int> dst,bool flip=false) {
+                  juce::Rectangle<int> dst) {
     if (!image.isValid()) return;
-    if (flip) {
-        // The native Windows renderer can discard negative-scale image
-        // transforms. Mirror the actual photographic pixels before drawing,
-        // so the lever is reliably right-facing on every graphics backend.
-        juce::Image mirrored(juce::Image::ARGB,src.getWidth(),src.getHeight(),true);
-        for(int y=0;y<src.getHeight();++y)
-            for(int x=0;x<src.getWidth();++x)
-                mirrored.setPixelAt(x,y,image.getPixelAt(src.getRight()-1-x,src.getY()+y));
-        g.drawImage(mirrored,dst.getX(),dst.getY(),dst.getWidth(),dst.getHeight(),
-                    0,0,mirrored.getWidth(),mirrored.getHeight());
-    } else {
-        g.drawImage(image,dst.getX(),dst.getY(),dst.getWidth(),dst.getHeight(),
+    g.drawImage(image,dst.getX(),dst.getY(),dst.getWidth(),dst.getHeight(),
           src.getX(),src.getY(),src.getWidth(),src.getHeight());
+}
+inline constexpr int largeSpriteHalfWidth=28,largeSpriteHalfHeight=23;
+inline juce::Rectangle<int> largeSpriteBounds(const Switch& s) {
+    return {s.x-largeSpriteHalfWidth,s.y-largeSpriteHalfHeight,
+            2*largeSpriteHalfWidth+1,2*largeSpriteHalfHeight+1};
+}
+inline juce::Colour samplePhoto(const juce::Image& image,float x,float y) {
+    const int ix=int(std::floor(x)),iy=int(std::floor(y));
+    const float fx=x-ix,fy=y-iy;
+    return image.getPixelAt(ix,iy).interpolatedWith(image.getPixelAt(ix+1,iy),fx)
+        .interpolatedWith(image.getPixelAt(ix,iy+1)
+        .interpolatedWith(image.getPixelAt(ix+1,iy+1),fx),fy);
+}
+inline juce::Image makeHorizontalSwitchSprite(const juce::Image& image,const Switch& s,bool first) {
+    if(!image.isValid())return {};
+    const auto b=largeSpriteBounds(s);
+    juce::Image sprite(juce::Image::ARGB,b.getWidth(),b.getHeight(),true);
+    for(int y=0;y<b.getHeight();++y)for(int x=0;x<b.getWidth();++x) {
+        const int px=b.getX()+x,py=b.getY()+y;
+        const int dx=px-s.x,dy=py-s.y;
+        // The photographed shaft occludes the left half of the mount. Its
+        // unobstructed right half supplies the same brass ring and panel
+        // texture; the socket itself stays identical in both positions.
+        const auto socket=image.getPixelAt(s.x+std::abs(dx),py);
+        const auto mapped=mapHorizontalLever(float(dx),float(dy),
+                  s.photographedTipX-float(s.x),s.photographedTipY-float(s.y),first);
+        auto colour=socket;
+        if(mapped.coverage>0.f) {
+            const auto metal=samplePhoto(image,s.x+mapped.sourceX,s.y+mapped.sourceY);
+            colour=socket.interpolatedWith(metal,mapped.coverage);
+        }
+        sprite.setPixelAt(x,y,colour);
     }
+    return sprite;
+}
+using LargeSwitchSprites=std::array<std::array<juce::Image,2>,4>;
+inline LargeSwitchSprites makeLargeSwitchSprites(const juce::Image& image) {
+    LargeSwitchSprites result;
+    for(size_t i=0;i<result.size();++i) {
+        result[i][0]=makeHorizontalSwitchSprite(image,switches[i],true);
+        result[i][1]=makeHorizontalSwitchSprite(image,switches[i],false);
+    }
+    return result;
 }
 inline void drawKnob(juce::Graphics& g,const juce::Image& image,const Knob& k,float position) {
     if (!image.isValid()) return;
@@ -119,17 +153,22 @@ inline void smallLever(juce::Graphics& g,float x,float y,float dx,float dy,float
     g.drawLine(Line<float>(base.translated(-1,-1),tip.translated(-1,-1)),1.0f);
     g.fillEllipse(tip.x-2.4f,tip.y-2.4f,2.4f,2.4f);
 }
-inline void drawSwitch(juce::Graphics& g,const juce::Image& image,const Switch& s,bool value,bool eqEnabled) {
+inline void drawSwitch(juce::Graphics& g,const juce::Image& image,const LargeSwitchSprites& largeSprites,
+                       const Switch& s,bool value,bool eqEnabled) {
     const auto b=s.bounds();
     const auto state=ember::panelSwitch(s.id,value,eqEnabled);
     g.drawImageAt(image,-b.getX(),-b.getY());
     const float x=float(s.x-b.getX()),y=float(s.y-b.getY());
     if (s.large) {
-        // The large toggle in the approved image is photographed to the
-        // left. Flip ONLY its lever/socket area, leaving the labels and LED
-        // completely untouched. The other position is physically right.
-        const juce::Rectangle<int> src(s.x-27,s.y-23,54,46);
-        patch(g,image,src,src.translated(-b.getX(),-b.getY()),!state.firstSelected);
+        // A fixed socket, with the cap exactly on its horizontal centreline.
+        // Sprites are prepared once (actual photograph, no mirrored diagonal
+        // or per-paint transforms) and selected from the attached parameter.
+        for(size_t i=0;i<largeSprites.size();++i)if(juce::String(s.id)==switches[i].id) {
+            const auto& sprite=largeSprites[i][state.firstSelected?0:1];
+            const auto area=largeSpriteBounds(s).translated(-b.getX(),-b.getY());
+            if(sprite.isValid())g.drawImageAt(sprite,area.getX(),area.getY());
+            break;
+        }
     } else if (state.axis==ember::SwitchAxis::vertical) {
         // These are actual two-position miniature levers; no push switches
         // disguised as toggles. The fixture/engraving remain the exact asset.

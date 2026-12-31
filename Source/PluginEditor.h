@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "PluginProcessor.h"
+#include "ReferencePanel.h"
 
 class EmberEditor final : public juce::AudioProcessorEditor, private juce::Timer {
 public:
@@ -14,6 +15,7 @@ private:
     public:
         bool cel=false,eqEnabled=true;
         juce::Image blackKnob,redKnob,silverKnob,reference,cleanReferenceMeter;
+        hp70ref::LargeSwitchSprites largeSwitchSprites;
         void loadHardwareImages();
         juce::Colour ink() const;
         juce::Colour panel() const;

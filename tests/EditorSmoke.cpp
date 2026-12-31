@@ -168,6 +168,28 @@ void verifyMove(const juce::Image& a,const juce::Image& b,const hp70ref::Switch&
         if(a.getPixelAt(x,y)!=b.getPixelAt(x,y))++changed;
     check(changed>12,juce::String(s.id)+" lever changes actual rendered pixels");
 }
+void verifyHorizontalTravel(const juce::Image& first,const juce::Image& second,const hp70ref::Switch& s) {
+    if(!first.isValid()||!second.isValid())return;
+    const auto area=hp70ref::largeSpriteBounds(s);
+    int offAxisChanges=0;
+    for(int y=area.getY();y<area.getBottom();++y)
+        for(int x=area.getX();x<area.getRight();++x)
+            if(std::abs(y-s.y)>7 && first.getPixelAt(x,y)!=second.getPixelAt(x,y))
+                ++offAxisChanges;
+    check(offAxisChanges==0,juce::String(s.id)+" fixed socket; no diagonal or vertical lever travel");
+    const auto tipBrightness=[&](const juce::Image& img,int direction){
+        int sum=0;
+        const int tipX=s.x+direction*int(hp70ref::horizontalThrow);
+        for(int y=s.y-3;y<=s.y+3;++y)for(int x=tipX-2;x<=tipX+2;++x) {
+            const auto c=img.getPixelAt(x,y);
+            sum+=int(c.getRed())+int(c.getGreen())+int(c.getBlue());
+        }
+        return sum;
+    };
+    check(tipBrightness(first,-1)>tipBrightness(first,1)+1500 &&
+          tipBrightness(second,1)>tipBrightness(second,-1)+1500,
+          juce::String(s.id)+" photographed metal cap reaches left/right on the same centreline");
+}
 }
 int main() {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -178,6 +200,7 @@ int main() {
     for(const auto& s:hp70ref::switches) {
         if(juce::String(s.id)=="agc")continue;
         verifyMove(juce::String(s.id)=="hpOn"||juce::String(s.id)=="lpOn"?active:reference,disabled,s);
+        if(s.large)verifyHorizontalTravel(reference,disabled,s);
     }
     verifyRotaries();
     return failures?1:0;
