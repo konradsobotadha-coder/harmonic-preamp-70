@@ -21,9 +21,11 @@ if(EMBER_BUILD_PLUGIN)
     GIT_TAG 8.0.12
     GIT_SHALLOW TRUE)
   FetchContent_MakeAvailable(JUCE)
-  set(formats VST3 Standalone)
+  # macOS distribution is Audio Unit only; Windows retains VST3.
   if(APPLE)
-    list(APPEND formats AU)
+    set(formats AU)
+  else()
+    set(formats VST3 Standalone)
   endif()
   juce_add_plugin(HarmonicPreamp70
     COMPANY_NAME "Saturday Audio Solutions"

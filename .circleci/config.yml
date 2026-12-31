@@ -17,8 +17,8 @@ jobs:
             if ! command -v cmake >/dev/null; then brew install cmake; fi
             cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
       - run:
-          name: Build native arm64 VST3 and AU
-          command: cmake --build build --config Release --target HarmonicPreamp70_VST3 HarmonicPreamp70_AU ember_dsp_tests ember_editor_smoke --parallel 4
+          name: Build native arm64 AU
+          command: cmake --build build --config Release --target HarmonicPreamp70_AU ember_dsp_tests ember_editor_smoke --parallel 4
           no_output_timeout: 30m
       - run:
           name: Run DSP tests
@@ -38,9 +38,9 @@ jobs:
           command: bash scripts/package-macos.sh
       - store_artifacts:
           path: dist
-          destination: HP70-macOS-0.5.0-beta-AppleSilicon
+          destination: HP70-macOS-0.5.0-beta-AppleSilicon-AU
       - run:
-          name: Validate native VST3 and Audio Unit
+          name: Validate native Audio Unit
           command: bash scripts/validate-macos.sh
       - store_artifacts:
           path: validation

@@ -32,15 +32,15 @@ The 0.2.0 [hardware](docs/hardware-preview.png) and [cel shading](docs/cel-shadi
 | Platform | Plug-in formats | Status |
 | --- | --- | --- |
 | Windows x64 | VST3 | 0.4.0 pluginval passed; 0.5.0 platform CI validation pending |
-| macOS Apple Silicon | Native arm64 VST3, AU (.component) | 0.4.0 native compilation, VST3 pluginval and in-process AU smoke tests passed; Apple auval could not discover the AU. 0.5.0 platform validation pending. |
+| macOS Apple Silicon | Native arm64 AU (.component) only | 0.4.0 native AU compilation and in-process AU smoke tests passed; Apple auval could not discover the AU. 0.5.0 platform validation pending. |
 | Windows | AU | Not supported by the format/platform |
 | VST2 | — | Not included |
 
-The build uses C++17, CMake 3.22+ and JUCE 8.0.12 (AGPL option). GitHub Actions builds Windows on each normal push; the GitHub macOS runner can be requested on manual dispatch. The 0.2.0 Windows build passed and produced a VST3 artifact. CircleCI previously built universal test bundles. This beta targets Apple Silicon (arm64) natively, uses bundle discovery, reads CFBundleExecutable, verifies architecture and an ad-hoc signature, archives both bundles, and runs separate native pluginval and auval gates plus an independent in-process AU load/render check. CI validators time out explicitly rather than hanging indefinitely; timeouts or failed scans are not counted as passes. Windows now gates the beta on pluginval 1.0.4 at strictness 5. CI logs determine validation status, not the existence of an archive. No commercial signing certificates or notarization credentials are included.
+The build uses C++17, CMake 3.22+ and JUCE 8.0.12 (AGPL option). GitHub Actions builds Windows on each normal push; the GitHub macOS runner can be requested on manual dispatch. The 0.2.0 Windows build passed and produced a VST3 artifact. CircleCI previously built universal test bundles. This beta targets Apple Silicon (arm64) natively, uses bundle discovery, reads CFBundleExecutable, verifies architecture and an ad-hoc signature, archives only the AU bundle, and runs independent native in-process AU load/render and auval gates. CI validators time out explicitly rather than hanging indefinitely; timeouts or failed scans are not counted as passes. Windows now gates the beta on pluginval 1.0.4 at strictness 5. CI logs determine validation status, not the existence of an archive. No commercial signing certificates or notarization credentials are included.
 
 ### Optional CircleCI fallback (macOS)
 
-The opt-in `.circleci/config.yml` builds native Apple Silicon VST3 and AU using Xcode 16.4.0 on an M4 Pro macOS runner. It is disabled on normal pipelines. Connect this repository in CircleCI and trigger the pipeline with boolean parameter `run_macos: true` only if a macOS runner is unavailable via GitHub. Verify the account's plan and credit availability first: this resource class may consume paid credits. See [CircleCI macOS executor documentation](https://circleci.com/docs/guides/execute/using-macos/).
+The opt-in `.circleci/config.yml` builds native Apple Silicon AU only using Xcode 16.4.0 on an M4 Pro macOS runner. It is disabled on normal pipelines. Connect this repository in CircleCI and trigger the pipeline with boolean parameter `run_macos: true` only if a macOS runner is unavailable via GitHub. Verify the account's plan and credit availability first: this resource class may consume paid credits. See [CircleCI macOS executor documentation](https://circleci.com/docs/guides/execute/using-macos/).
 
 ### Local build
 
@@ -60,7 +60,7 @@ cmake --build build --config Release --parallel
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Bundles should be under `build/HarmonicPreamp70_artefacts/Release/`. Copy VST3 bundles to the OS VST3 folder and AU components to the macOS Components folder, then rescan in the DAW. macOS distributed binaries need appropriate signing/notarization for normal installation; the CI uses an ad-hoc signature for testing only.
+Bundles should be under `build/HarmonicPreamp70_artefacts/Release/`. Copy Windows VST3 bundles to the Windows VST3 folder and macOS AU components to the macOS Components folder, then rescan in the DAW. macOS distributed binaries need appropriate signing/notarization for normal installation; the CI uses an ad-hoc signature for testing only.
 
 ### DSP-only test
 
