@@ -59,9 +59,15 @@ inline void patch(juce::Graphics& g,const juce::Image& image,juce::Rectangle<int
                   juce::Rectangle<int> dst,bool flip=false) {
     if (!image.isValid()) return;
     if (flip) {
-        auto sprite=image.getClippedImage(src);
-        g.drawImageTransformed(sprite,juce::AffineTransform::scale(-1.f,1.f)
-            .translated(float(dst.getRight()),float(dst.getY())));
+        // The native Windows renderer can discard negative-scale image
+        // transforms. Mirror the actual photographic pixels before drawing,
+        // so the lever is reliably right-facing on every graphics backend.
+        juce::Image mirrored(juce::Image::ARGB,src.getWidth(),src.getHeight(),true);
+        for(int y=0;y<src.getHeight();++y)
+            for(int x=0;x<src.getWidth();++x)
+                mirrored.setPixelAt(x,y,image.getPixelAt(src.getRight()-1-x,src.getY()+y));
+        g.drawImage(mirrored,dst.getX(),dst.getY(),dst.getWidth(),dst.getHeight(),
+                    0,0,mirrored.getWidth(),mirrored.getHeight());
     } else {
         g.drawImage(image,dst.getX(),dst.getY(),dst.getWidth(),dst.getHeight(),
           src.getX(),src.getY(),src.getWidth(),src.getHeight());
