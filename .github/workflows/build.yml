@@ -55,7 +55,7 @@ jobs:
           git archive --format=zip --prefix=harmonic-preamp-70/ HEAD -o dist/HP70-corresponding-project-source.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: HP70-0.4.1-beta-Windows-x64-VST3
+          name: HP70-0.5.0-beta-Windows-x64-VST3
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -65,7 +65,7 @@ jobs:
           path: validation/*.txt
           if-no-files-found: ignore
   macos:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.build_macos }}
+    if: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_macos) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build macOS beta]')) }}
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -77,7 +77,7 @@ jobs:
         run: bash scripts/package-macos.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: HP70-0.4.1-beta-macOS-AppleSilicon
+          name: HP70-0.5.0-beta-macOS-AppleSilicon
           path: dist/
           if-no-files-found: error
       - name: Validate native VST3 and Audio Unit
@@ -89,3 +89,34 @@ jobs:
           path: validation/
           if-no-files-found: ignore
 
+  publish-beta:
+    # Never announce a tested beta unless all three validation jobs passed.
+    needs: [dsp, windows, macos]
+    if: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[build macOS beta]') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: HP70-0.5.0-beta-Windows-x64-VST3
+          path: release/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: HP70-0.5.0-beta-macOS-AppleSilicon
+          path: release/macos
+      - name: Publish verified pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd release/windows && zip -qr ../HP70-0.5.0-beta-Windows-x64-VST3.zip .)
+          gh release create v0.5.0-beta \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Harmonic Preamp 70 0.5.0 beta — ready for DAW testing" \
+            --notes "Automated DSP, Windows and macOS validation passed. Experimental beta, not production-ready or notarized. New graphite hardware theme, green VU and module indicators, wider EQ, and symmetric ±24 dB output with fixed 1 dB detents. Verify existing Output automation because the normalized range changed." \
+            release/HP70-0.5.0-beta-Windows-x64-VST3.zip \
+            release/macos/HP70-0.5.0-beta-macOS-AppleSilicon-VST3.zip \
+            release/macos/HP70-0.5.0-beta-macOS-AppleSilicon-AU.zip \
+            release/macos/HP70-corresponding-project-source.zip \
+            release/macos/SHA256SUMS.txt

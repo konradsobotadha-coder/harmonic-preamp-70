@@ -25,7 +25,7 @@ APVTS::ParameterLayout EmberProcessor::makeLayout() {
     b("limit","Limit Mode",false); f("sc","Sidechain High Pass",20,350,80,1,"Hz",50); b("compOn","Opto Enabled",true);
     f("even","Even Harmonics",0,100,0,.1f,"%"); f("odd","Odd Harmonics",0,100,0,.1f,"%");
     f("harmonic","Harmonic Blend",0,100,0,.1f,"%"); b("harmOn","Harmonic Matrix Enabled",true);
-    f("mix","Wet Mix",0,100,100,.1f,"%"); f("output","Output",-24,12,0,.1f,"dB");
+    f("mix","Wet Mix",0,100,100,.1f,"%"); f("output","Output",-24,24,0,.1f,"dB");
     b("bypass","Bypass",false);
     l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("theme",1),"Panel",
         juce::StringArray{"Hardware","Cel Shading"},0));
@@ -35,7 +35,7 @@ APVTS::ParameterLayout EmberProcessor::makeLayout() {
     f("hpFreq","EQ High Pass",20,500,60,1,"Hz",80,2); b("hpOn","EQ High Pass Enabled",false,2);
     f("lpFreq","EQ Low Pass",2000,20000,16000,1,"Hz",8000,2); b("lpOn","EQ Low Pass Enabled",false,2);
     b("agc","Automatic Gain Compensation",false,2);
-    // UI detent preference; never changes the original gain automation ranges.
+    // Retain the legacy parameter ID for session compatibility. No longer shown or used by the editor.
     l.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID("gainStep",3),"Gain Step",
         juce::StringArray{"1 dB","3 dB","5 dB","7 dB","10 dB"},0));
     return l;

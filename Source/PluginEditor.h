@@ -11,7 +11,9 @@ public:
 private:
     class PanelLook final : public juce::LookAndFeel_V4 {
     public:
-        bool cel=false;
+        bool cel=false,eqEnabled=true;
+        juce::Image blackKnob,redKnob,silverKnob;
+        void loadHardwareImages();
         juce::Colour ink() const;
         juce::Colour panel() const;
         juce::Colour paper() const;
@@ -23,15 +25,12 @@ private:
     };
     class HardwareSlider final : public juce::Slider {
     public:
-        void setGainStep(double db) { step=db; }
         double snapValue(double attempted,DragMode mode) override;
-        void mouseDown(const juce::MouseEvent&) override;
         void mouseWheelMove(const juce::MouseEvent&,const juce::MouseWheelDetails&) override;
         bool keyPressed(const juce::KeyPress&) override;
     private:
         bool isGain() const { return getName()=="input" || getName()=="output"; }
         void nudge(int direction);
-        double step=1.,origin=0.;
         float wheelAmount=0.f;
         juce::Time lastWheelTime{};
     };
@@ -49,11 +48,11 @@ private:
     juce::Component controls;
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<Switch>> switches;
-    juce::ComboBox theme,gainStep;
+    juce::ComboBox theme;
     juce::Slider meterMode;
     std::unique_ptr<juce::Drawable> logo;
     juce::Image staticPanel;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> themeAttachment,gainStepAttachment;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> themeAttachment;
     std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> meterAttachment;
     bool lastCel=false;
     float in=-90,out=-90,gr=0,vuIn=-60,vuOut=-60;
@@ -61,7 +60,6 @@ private:
     void addKnob(const char* parameter,const char* caption,const char* suffix,juce::Rectangle<int>);
     void addSwitch(const char* parameter,const char* caption,juce::Rectangle<int>);
     void updateTheme();
-    void updateGainStep();
     void timerCallback() override;
     void drawStaticPanel(juce::Graphics&);
     void panel(juce::Graphics&,juce::Rectangle<float>,const juce::String&,const juce::String&);

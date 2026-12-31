@@ -26,8 +26,8 @@ for bundle in "$vst" "$au"; do
   /usr/bin/codesign --force --sign - --timestamp=none "$bundle"
   /usr/bin/codesign --verify --deep --strict --verbose=2 "$bundle"
 done
-/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$vst" dist/HP70-0.4.1-beta-macOS-AppleSilicon-VST3.zip
-/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$au" dist/HP70-0.4.1-beta-macOS-AppleSilicon-AU.zip
+/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$vst" dist/HP70-0.5.0-beta-macOS-AppleSilicon-VST3.zip
+/usr/bin/ditto -c -k --sequesterRsrc --keepParent "$au" dist/HP70-0.5.0-beta-macOS-AppleSilicon-AU.zip
 cp LICENSE README.md dist/
 git archive --format=zip --prefix=harmonic-preamp-70/ HEAD > dist/HP70-corresponding-project-source.zip
 printf '%s\n' "$au" > validation/au-bundle-path.txt

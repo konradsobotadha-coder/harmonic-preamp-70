@@ -1,4 +1,4 @@
-# Harmonic Preamp 70 0.4.0 beta candidate
+# Harmonic Preamp 70 0.5.0 beta candidate
 
 Do not treat this as a certified release or an exact emulation. Test in a spare project, start with monitoring turned down, save a copy of the session and leave headroom. Existing DSP parameter IDs, product name and VST/AU codes are retained; new cutoff-filter and AGC parameters are appended with AU version hint 2.
 
@@ -22,3 +22,10 @@ Do not treat this as a certified release or an exact emulation. Test in a spare 
 5. Save/close/reopen projects and verify state recall, automation, window sizing, two themes, knobs, toggle lamps, meter and text readouts. Test multiple instances and copy/duplicate tracks.
 6. Compare loudness-matched dry/processed voice, bass, drums and mix bus. No claiming correspondence to a hardware unit without measurements.
 7. Report OS/version, CPU architecture, DAW/version, format, sample rate, buffer, exact reproduction steps, expected vs actual, and crash log if any. Avoid uploading copyrighted/private session audio; a generated test tone or safe reproducible setup is sufficient.
+
+
+## 0.5.0 UI regression checks
+- Input and Output: fixed 1 dB integer detents, symmetric -24 to +24 dB, pointer and 0 dB at 12 o'clock. Direct entry and DAW automation retain 0.1 dB resolution. Legacy Gain Step is hidden and inactive.
+- Output's normalized automation mapping changed with the expanded upper range. Check old DAW automation before replacing earlier builds.
+- Verify green lamps beside each stage switch, HPF/LPF lamps extinguish when EQ is disabled, bypass indicator is lit when master processing is active, and green VU backlight with legible GR/IN/OUT modes.
+- Verify native editor at default and minimum scale: no clipped scales, labels, or toggles. Original 3D knob assets are rendered from assets/render_knobs.py; the photographed concept art is not the native editor.

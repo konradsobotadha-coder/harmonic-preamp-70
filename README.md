@@ -1,6 +1,6 @@
 # Harmonic Preamp 70
 
-**An original, open-source analog-inspired channel strip.** Version 0.4.1 — development candidate.
+**An original, open-source analog-inspired channel strip.** Version 0.5.0 — beta candidate.
 
 A class-A-inspired preamp, four-band proportional-Q equalizer, program-dependent optical compressor/limiting mode and independently adjustable even/odd harmonic color.
 
@@ -19,20 +19,20 @@ Input → Class-A-inspired preamp → HPF / 4-band EQ / LPF → Opto dynamics �
 - **Opto:** stereo-linked gain reduction, two-stage program-dependent release, makeup, high-pass sidechain (20–350 Hz, scale midpoint 50 Hz) and Compress/Limit modes. Limit is a higher-ratio leveling mode, **not** a true-peak or brickwall limiter.
 - **Harmonic Matrix:** independent even and odd nonlinear residuals plus Blend. H2/H3 are the dominant target characteristics on tones, not literal isolated harmonics in complex audio.
 - **Mix/output:** latency-matched parallel processing; metering in dBFS and gain reduction. Optional AGC learns a bounded RMS level correction after control changes (250 ms settling, 1.5 s active signal measurement), then holds it with a smooth gain transition. Output trim remains manual and independent. AGC is off by default; it is not a limiter or a continuous gain rider.
-- **Gain detents:** a saved 1/3/5/7/10 dB step for both Input Gain (−24 to +24 dB) and Output (−24 to +12 dB). Drag, wheel and keyboard move relative to the recalled value in both directions. Typing an exact value and DAW automation retain 0.1 dB resolution. Changing the step alone never changes audio levels.
+- **Gain detents:** fixed 1 dB steps on both Input Gain and Output, symmetric −24 to +24 dB with 0 dB at the top. Drag, wheel and arrow keys use integer detents; exact numeric entry and automation retain 0.1 dB resolution. The legacy Gain Step parameter remains in the parameter list for compatibility but is no longer used. **Output automation compatibility:** the expanded output range changes normalized automation mapping; verify existing sessions and automation before replacing the previous version.
 - **4× fixed oversampling:** polyphase FIR interpolation and decimation, 32 base-rate samples of latency reported to the host. No allocation, locks or UI calls in the DSP path. Efficient control-rate coefficient updates.
 - **Two original UI modes**, selectable and saved with the DAW session: Hardware (anodized navy chassis, realistic directional shading and three original mechanical knob geometries) and Cel Shading (same physical geometry, ink outlines and hard lighting facets). Hardware is the default for new instances; existing theme selections are recalled. The 1820 × 720 editor has five modules, solid navy panels with no halftone texture, concentric knobs, actual parameter scales, labelled two-position toggles, filter-response glyphs, three-position meter selector and illuminated AGC button with a separate green enabled-state pilot LED and the Saturday Audio Solutions logo. Same controls, same audio.
 - **Analog-style moving-coil meter:** amber circular dial, selectable OUT VU, IN VU, or gain reduction. RMS VU approximation calibrated to 0 VU = −18 dBFS RMS, nominal ~300 ms settling; numerical input/output peaks also provided. Not a certified broadcast VU instrument.
 - Mono and stereo, 32-bit floating-point processing. Double-precision biquad state; stereo dynamics linkage.
 
-The 0.2.0 [hardware](docs/hardware-preview.png) and [cel shading](docs/cel-shading-preview.png) previews are archived design sketches, not screenshots of the 0.4.0 editor. The 0.4.1 native editor has four aligned EQ band columns and a separate cutoff-filter row, condensed sans-serif labels, and no product name on the front. The full photorealistic faceplates are separate design concepts, not yet implemented assets. See [beta test checklist](docs/BETA_TEST.md).
+The 0.2.0 [hardware](docs/hardware-preview.png) and [cel shading](docs/cel-shading-preview.png) previews are archived design sketches, not screenshots of the 0.4.0 editor. The 0.5.0 native editor has a graphite faceplate, wider four-band EQ, separate filter row, original 3D-rendered hardware knobs, green VU backlight and module state lamps. The full photographic mockups are separate design concepts, not native screenshots. See [beta test checklist](docs/BETA_TEST.md).
 
 ## Builds
 
 | Platform | Plug-in formats | Status |
 | --- | --- | --- |
-| Windows x64 | VST3 | 0.4.0 pluginval passed; 0.4.1 DSP/gain-step regression suite passed locally, new platform CI validation pending |
-| macOS Apple Silicon | Native arm64 VST3, AU (.component) | 0.4.0 native compilation, VST3 pluginval and in-process AU smoke tests passed; Apple auval could not discover the AU. 0.4.1 platform validation pending. |
+| Windows x64 | VST3 | 0.4.0 pluginval passed; 0.5.0 platform CI validation pending |
+| macOS Apple Silicon | Native arm64 VST3, AU (.component) | 0.4.0 native compilation, VST3 pluginval and in-process AU smoke tests passed; Apple auval could not discover the AU. 0.5.0 platform validation pending. |
 | Windows | AU | Not supported by the format/platform |
 | VST2 | — | Not included |
 

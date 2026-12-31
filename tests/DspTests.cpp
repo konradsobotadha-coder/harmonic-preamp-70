@@ -294,12 +294,22 @@ int main() {
             symmetric &= std::abs(gainIncrement(origin,-1,step,-24,24)-origin+step)<1e-12;
             drag &= std::abs(gainDetent(origin,origin+step*.8,step,-24,24)-(origin+step))<1e-12;
             drag &= std::abs(gainDetent(origin,origin-step*.8,step,-24,24)-(origin-step))<1e-12;
-            limits &= gainIncrement(12,1,step,-24,12)==12;
-            limits &= gainIncrement(-24,-1,step,-24,12)==-24;
+            limits &= gainIncrement(24,1,step,-24,24)==24;
+            limits &= gainIncrement(-24,-1,step,-24,24)==-24;
         }
         check(symmetric,"Gain step +/- symmetric from recall");
         check(drag,"Gain drag detents in both directions");
-        check(limits,"Gain steps respect original limits");
+        check(limits,"Gain steps respect symmetric limits");
+    }
+    {
+        bool symmetric=true;
+        for(int i=-24;i<=24;++i) {
+            symmetric &= gainDetent(0.,i+.2,1.,-24,24)==i;
+            symmetric &= gainDetent(0.,i-.2,1.,-24,24)==i;
+        }
+        check(symmetric,"Fixed integer gain detents symmetric about zero");
+        Params p;p.output=30;check(bounded(p).output==24,"Master positive DSP range +24 dB");
+        p.output=-30;check(bounded(p).output==-24,"Master negative DSP range -24 dB");
     }
     {
         Params p;p.drive=65;p.reduction=50;p.harmonic=85;p.even=60;p.odd=65;

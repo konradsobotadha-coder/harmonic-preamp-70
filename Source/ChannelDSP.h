@@ -34,7 +34,7 @@ inline Params bounded(Params p) {
     HP_BOUND(hpFreq,20,500); HP_BOUND(hpOn,0,1); HP_BOUND(lpFreq,2000,20000); HP_BOUND(lpOn,0,1);
     HP_BOUND(reduction,0,100); HP_BOUND(makeup,-12,24); HP_BOUND(limit,0,1); HP_BOUND(sc,20,350); HP_BOUND(compOn,0,1);
     HP_BOUND(even,0,100); HP_BOUND(odd,0,100); HP_BOUND(harmonic,0,100); HP_BOUND(harmOn,0,1);
-    HP_BOUND(mix,0,100); HP_BOUND(output,-24,12); HP_BOUND(bypass,0,1); HP_BOUND(agc,0,1);
+    HP_BOUND(mix,0,100); HP_BOUND(output,-24,24); HP_BOUND(bypass,0,1); HP_BOUND(agc,0,1);
 #undef HP_BOUND
     return p;
 }
