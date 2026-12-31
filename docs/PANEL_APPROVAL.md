@@ -1,0 +1,36 @@
+# Approved photographic hardware panel — design review
+
+The Hardware skin uses the user-supplied 1536 × 591 photographic panel,
+converted from WebP to lossless PNG without resampling. The actual asset is
+`assets/approved_panel.png`, not a newly generated interpretation. Engraving,
+proportions, faceplate finish, fasteners, footer and scale marks are retained.
+
+Each original knob body is clipped and rotated about its measured centre,
+independently attached to the existing host parameter. Hover/drag shows the
+live numeric value; right-click on a knob allows exact entry. Input and output
+retain 1 dB drag/wheel/keyboard detents. The legacy Cel Shading theme is still
+available from a right-click on the footer (and its existing session parameter).
+
+Switch geometry:
+
+* PREAMP, COMP/LIMIT, COMP ON/OFF, HARMONICS and MASTER IN/BYPASS:
+  horizontal left/right travel; distinct COMP sockets.
+* HPF, EQ and LPF: vertical up/down travel.
+* AGC: square push button with a separate status lamp.
+* GR/IN/OUT: three-position mechanical meter selector (host parameter order
+  unchanged). The moving needle reflects the real processor VU/GR values.
+* The illuminated and unlit pilot lenses derive from the approved asset;
+  lamp states follow the actual parameter states, including EQ gating and
+  master IN/BYPASS inversion.
+* MASTER output is -24..+24 dB with physical 0 dB at the top.
+
+Dynamic controls, the corrected IN/BYPASS engraving and the moving needle
+necessarily differ from the static source at non-reference values. A native
+editor smoke test renders the reference state, all-on, bypassed and EQ-off
+states and verifies separate sockets, lamp states, control geometry,
+movement and matching static source pixels outside moving elements.
+
+The release job requires explicit visual approval in addition to passing
+DSP/host/platform tests. Until the user approves an actual native-editor
+snapshot, commitments containing only the build-macOS marker are testing
+candidates, not release candidates.

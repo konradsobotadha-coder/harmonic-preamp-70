@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginProcessor.h"
 #include "PanelSwitch.h"
+#include "ReferencePanel.h"
+#include "BinaryData.h"
 #include <iostream>
 #include <memory>
 #include <cmath>
@@ -20,14 +22,13 @@ juce::Component* find(juce::Component& root,const juce::String& name) {
 void set(EmberProcessor& p,const char* id,float raw) {
     if(auto* param=p.state.getParameter(id))param->setValueNotifyingHost(param->convertTo0to1(raw));
 }
-void snapshot(juce::Component& editor,const char* filename) {
+void snapshot(const juce::Image& image,const char* filename) {
     auto dir=juce::File::getCurrentWorkingDirectory().getChildFile("validation");
     auto result=dir.createDirectory();
     check(result.wasOk(),"Snapshot output directory");
     auto destination=dir.getChildFile(filename);
     if(destination.existsAsFile())destination.deleteFile();
     juce::FileOutputStream stream(destination);
-    auto image=editor.createComponentSnapshot(editor.getLocalBounds(),true,1.f);
     check(image.isValid() && stream.openedOk() &&
           juce::PNGImageFormat().writeImageToStream(image,stream),
           juce::String("Native editor PNG: ")+filename);
@@ -39,56 +40,145 @@ void layout(juce::Component& editor) {
     if(!root)return;
     for(int i=0;i<root->getNumChildComponents();++i) {
         auto* child=root->getChildComponent(i);
+        if(!child->isVisible())continue;
         check(root->getLocalBounds().contains(child->getBounds()),
-              juce::String("Inside panel: ")+child->getName());
+              juce::String("Inside approved panel: ")+child->getName());
         for(int j=i+1;j<root->getNumChildComponents();++j) {
             auto* other=root->getChildComponent(j);
-            if(child->getBounds().intersects(other->getBounds()))
+            if(other->isVisible()&&child->getBounds().intersects(other->getBounds()))
                 check(false,juce::String("Overlapping controls: ")+child->getName()+" / "+other->getName());
         }
     }
+    for(const auto& k:hp70ref::knobs) {
+        auto* slider=dynamic_cast<juce::Slider*>(find(editor,k.id));
+        check(slider&&slider->getBounds()==k.bounds(),juce::String("Photograph knob alignment: ")+k.id);
+    }
+    for(const auto& s:hp70ref::switches) {
+        auto* b=dynamic_cast<juce::ToggleButton*>(find(editor,s.id));
+        check(b&&b->getBounds()==s.bounds(),juce::String("Independent switch socket: ")+s.id);
+    }
+    auto* limit=find(editor,"limit"),*comp=find(editor,"compOn");
+    check(limit&&comp&&!limit->getBounds().intersects(comp->getBounds()),"Separate COMP/LIMIT and COMP ON/OFF");
+    auto* meter=find(editor,"meterMode");
+    check(meter&&meter->getBounds()==hp70ref::meterSelectorBounds(),"Meter switch aligned to GR/IN/OUT");
 }
-void testState(bool active,bool eqEnabled,const char* filename,bool geometry) {
+void compareStatic(const juce::Image& image) {
+    const auto ref=juce::ImageCache::getFromMemory(BinaryData::approved_panel_png,BinaryData::approved_panel_pngSize);
+    check(ref.isValid()&&image.getWidth()==hp70ref::width&&image.getHeight()==hp70ref::height,
+         "Original approved image dimensions");
+    if(!ref.isValid()||!image.isValid())return;
+    int count=0,matches=0;
+    for(int y=3;y<hp70ref::height-3;y+=3)for(int x=3;x<hp70ref::width-3;x+=3) {
+        if(hp70ref::isDynamic(x,y))continue;
+        const auto a=ref.getPixelAt(x,y),b=image.getPixelAt(x,y);
+        const auto distance=std::max({std::abs(int(a.getRed())-int(b.getRed())),
+             std::abs(int(a.getGreen())-int(b.getGreen())),std::abs(int(a.getBlue())-int(b.getBlue()))});
+        ++count;if(distance<=2)++matches;
+    }
+    const double similarity=count>0?double(matches)/count:0.;
+    std::cout<<"Photographic static pixels >= visual tolerance: "<<similarity*100.<<"% ("<<matches<<"/"<<count<<")\n";
+    check(similarity>=.999,"Static artwork matches approved image, outside moving elements");
+}
+juce::Image renderState(bool active,bool eqEnabled,bool filters,const char* filename,bool geometry,bool compare) {
     EmberProcessor p;
-    for(auto id:{"preOn","compOn","harmOn","hpOn","lpOn","agc"})set(p,id,active?1.f:0.f);
-    set(p,"eqOn",eqEnabled?1.f:0.f);
-    set(p,"bypass",active?0.f:1.f);
-    set(p,"limit",active?0.f:1.f);
+    // Render the state represented by the approved mock-up, with real
+    // APVTS values rather than overwriting graphics to fake positions.
+    for(const auto& k:hp70ref::knobs) {
+        auto* param=p.state.getParameter(k.id);
+        const float centre=juce::String(k.id)=="makeup"?0.f:param->convertFrom0to1(.5f);
+        set(p,k.id,centre);
+    }
+    for(auto id:{"preOn","compOn","harmOn","agc"})set(p,id,active?1.f:0.f);
+    set(p,"hpOn",filters?1.f:0.f);set(p,"lpOn",filters?1.f:0.f);
+    set(p,"eqOn",eqEnabled?1.f:0.f);set(p,"bypass",active?0.f:1.f);
+    set(p,"limit",active?0.f:1.f);set(p,"meterMode",1.f);
+    set(p,"theme",0.f);
+    // Real signal through the DSP supplies the photographed VU position.
+    p.prepareToPlay(48000,256);
+    juce::MidiBuffer midi;juce::AudioBuffer<float> buffer(2,256);
+    int frame=0;
+    for(int block=0;block<220;++block) {
+        for(int n=0;n<256;++n,++frame) {
+            const float sample=.089f*std::sin(juce::MathConstants<float>::twoPi*440.f*frame/48000.f);
+            buffer.setSample(0,n,sample);buffer.setSample(1,n,sample);
+        }
+        p.processBlock(buffer,midi);
+    }
     std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditorIfNeeded());
     check(bool(editor),"Native editor instantiated");
-    if(!editor)return;
-    editor->setSize(2140,820);
+    if(!editor)return {};
+    editor->setSize(hp70ref::width,hp70ref::height);
     if(geometry)layout(*editor);
     auto* output=dynamic_cast<juce::Slider*>(find(*editor,"output"));
     check(output && output->getMinimum()==-24 && output->getMaximum()==24 &&
           std::abs(output->valueToProportionOfLength(0.)-.5)<1e-8,"Master physical midpoint and symmetric bounds");
+    auto* makeup=dynamic_cast<juce::Slider*>(find(*editor,"makeup"));
+    check(makeup&&std::abs(makeup->valueToProportionOfLength(0.)-.5)<1e-8,"Makeup 0 dB matches engraved midpoint");
     check(find(*editor,"gainStep")==nullptr,"Gain Step not on panel");
-    for(auto id:{"preOn","eqOn","hpOn","lpOn","compOn","harmOn","bypass","agc","limit"}) {
-        auto* button=dynamic_cast<juce::ToggleButton*>(find(*editor,id));
-        const auto* raw=p.state.getRawParameterValue(id);
+    const auto img=editor->createComponentSnapshot(editor->getLocalBounds(),true,1.f);
+    for(const auto& s:hp70ref::switches) {
+        auto* button=dynamic_cast<juce::ToggleButton*>(find(*editor,s.id));
+        const auto* raw=p.state.getRawParameterValue(s.id);
         const bool value=raw&&raw->load()>.5f;
-        check(button&&button->getToggleState()==value,juce::String(id)+" attached state");
-        if(!button)continue;
-        auto spec=ember::panelSwitch(id,value,eqEnabled);
-        if(!spec.hasLamp)continue;
-        // Observe actual rendered pilot-lamp color at its optical centre.
-        const auto img=button->createComponentSnapshot(button->getLocalBounds(),true,1.f);
-        const int x=button->getWidth()/2+(spec.axis==ember::SwitchAxis::horizontal?32:
-                    spec.axis==ember::SwitchAxis::vertical?20:35);
-        const int y=button->getHeight()/2+(spec.axis==ember::SwitchAxis::horizontal?8:
-                    spec.axis==ember::SwitchAxis::vertical?0:3);
-        const auto pixel=img.getPixelAt(x,y);
-        const bool lit=pixel.getGreen()>90 && pixel.getGreen()>pixel.getRed() &&
-                       pixel.getGreen()>pixel.getBlue();
-        check(lit==spec.lampOn,juce::String(id)+" rendered green indicator");
+        check(button&&button->getToggleState()==value,juce::String(s.id)+" attached state");
+        const auto spec=ember::panelSwitch(s.id,value,eqEnabled);
+        const juce::String name(s.id);
+        const auto expected=(name=="hpOn"||name=="lpOn"||name=="eqOn")?ember::SwitchAxis::vertical:
+                            name=="agc"?ember::SwitchAxis::push:ember::SwitchAxis::horizontal;
+        check(spec.axis==expected,name+" physical axis");
+        if(spec.hasLamp&&img.isValid()){
+            const auto pixel=img.getPixelAt(s.lampX,s.lampY);
+            const bool lit=pixel.getGreen()>90 && pixel.getGreen()>pixel.getRed() &&
+                           pixel.getGreen()>pixel.getBlue();
+            check(lit==spec.lampOn,name+" actual green indicator");
+        }
     }
-    snapshot(*editor,filename);
+    if(compare)compareStatic(img);
+    snapshot(img,filename);
+    return img;
+}
+juce::Image rotaryState(bool high) {
+    EmberProcessor p;
+    for(const auto& k:hp70ref::knobs) {
+        auto* param=p.state.getParameter(k.id);
+        set(p,k.id,param->convertFrom0to1(high?1.f:0.f));
+    }
+    std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditorIfNeeded());
+    if(!editor)return {};
+    editor->setSize(hp70ref::width,hp70ref::height);
+    return editor->createComponentSnapshot(editor->getLocalBounds(),true,1.f);
+}
+void verifyRotaries() {
+    const auto min=rotaryState(false),max=rotaryState(true);
+    check(min.isValid()&&max.isValid(),"Rotary movement snapshots rendered");
+    if(!min.isValid()||!max.isValid())return;
+    for(const auto& k:hp70ref::knobs) {
+        int changed=0;
+        for(int y=k.y-k.r/2;y<=k.y+k.r/2;++y)for(int x=k.x-k.r/2;x<=k.x+k.r/2;++x)
+            if(min.getPixelAt(x,y)!=max.getPixelAt(x,y))++changed;
+        check(changed>12,juce::String(k.id)+" actual photographed knob rotates with attached parameter");
+    }
+}
+void verifyMove(const juce::Image& a,const juce::Image& b,const hp70ref::Switch& s) {
+    if(!a.isValid()||!b.isValid())return;
+    int changed=0;
+    // Test the physical lever, not the nearby status lamp or labels.
+    const int radius=s.large?20:12;
+    for(int y=s.y-radius;y<=s.y+radius;++y)for(int x=s.x-radius;x<=s.x+radius;++x)
+        if(a.getPixelAt(x,y)!=b.getPixelAt(x,y))++changed;
+    check(changed>12,juce::String(s.id)+" lever changes actual rendered pixels");
 }
 }
 int main() {
     juce::ScopedJuceInitialiser_GUI gui;
-    testState(true,true,"native-editor-active.png",true);
-    testState(false,false,"native-editor-bypassed.png",false);
-    testState(true,false,"native-editor-eq-off.png",false);
+    const auto reference=renderState(true,true,false,"native-editor-reference.png",true,true);
+    const auto active=renderState(true,true,true,"native-editor-active.png",false,false);
+    const auto disabled=renderState(false,false,false,"native-editor-bypassed.png",false,false);
+    renderState(true,false,true,"native-editor-eq-off.png",false,false);
+    for(const auto& s:hp70ref::switches) {
+        if(juce::String(s.id)=="agc")continue;
+        verifyMove(juce::String(s.id)=="hpOn"||juce::String(s.id)=="lpOn"?active:reference,disabled,s);
+    }
+    verifyRotaries();
     return failures?1:0;
 }

@@ -3,6 +3,7 @@
 #include "SasLogo.h"
 #include "GainStep.h"
 #include "PanelSwitch.h"
+#include "ReferencePanel.h"
 #include "BinaryData.h"
 using namespace juce;
 namespace {
@@ -113,9 +114,15 @@ void EmberEditor::PanelLook::loadHardwareImages() {
     blackKnob=ImageCache::getFromMemory(BinaryData::output_knob_png,BinaryData::output_knob_pngSize);
     redKnob=ImageCache::getFromMemory(BinaryData::red_knob_png,BinaryData::red_knob_pngSize);
     silverKnob=ImageCache::getFromMemory(BinaryData::silver_knob_png,BinaryData::silver_knob_pngSize);
+    reference=ImageCache::getFromMemory(BinaryData::approved_panel_png,BinaryData::approved_panel_pngSize);
+    jassert(reference.isValid() && reference.getWidth()==hp70ref::width && reference.getHeight()==hp70ref::height);
+    cleanReferenceMeter=hp70ref::clearNeedle(reference);
 }
 void EmberEditor::PanelLook::drawRotarySlider(Graphics& g,int x,int y,int w,int h,float pos,float start,float end,Slider& slider) {
     const auto name=slider.getName();
+    if(!cel) if(const auto* placement=hp70ref::knob(name)) {
+        hp70ref::drawKnob(g,reference,*placement,pos);return;
+    }
     const bool output=name=="output";
     const bool pre=name=="input"||name=="drive"||name=="preTrim";
     const bool signedDb=name=="input"||output||name=="preTrim"||name=="makeup"||
@@ -185,6 +192,7 @@ void EmberEditor::PanelLook::drawRotarySlider(Graphics& g,int x,int y,int w,int 
 }
 void EmberEditor::PanelLook::drawLinearSlider(Graphics& g,int x,int y,int w,int h,float pos,float minPos,float maxPos,const Slider::SliderStyle style,Slider& slider) {
     if(slider.getName()!="meterMode") {LookAndFeel_V4::drawLinearSlider(g,x,y,w,h,pos,minPos,maxPos,style,slider);return;}
+    if(!cel){hp70ref::drawSelector(g,reference,int(slider.getValue()));return;}
     auto body=Rectangle<float>(float(x+4),float(y+17),float(w-8),float(h-19));
     g.setColour(contour);g.fillRoundedRectangle(body,5);
     g.setColour(Colour(0xff3f4750));g.drawRoundedRectangle(body.reduced(2),3,1.3f);
@@ -222,6 +230,9 @@ void pilotLamp(Graphics& g,float x,float y,bool on) {
 void EmberEditor::PanelLook::drawToggleButton(Graphics& g,ToggleButton& b,bool hover,bool) {
     const auto bounds=b.getLocalBounds().toFloat();const bool active=b.getToggleState();
     const auto name=b.getName();
+    if(!cel) if(const auto* placement=hp70ref::sw(name)){
+        hp70ref::drawSwitch(g,reference,*placement,active,eqEnabled);return;
+    }
     const auto spec=ember::panelSwitch(name.toRawUTF8(),active,eqEnabled);
     if(spec.axis==ember::SwitchAxis::horizontal) {
         const float cx=bounds.getCentreX()-(spec.hasLamp?7.f:0.f),cy=bounds.getCentreY()+5.f,radius=14.f;
@@ -274,6 +285,55 @@ void EmberEditor::PanelLook::drawToggleButton(Graphics& g,ToggleButton& b,bool h
     drawText(g,spec.second,{cx-30,cy+21.f,60,12},10.2f,whiteInk,Justification::centred,true);
     if(hover){g.setColour(whiteInk.withAlpha(.55f));g.drawEllipse(flange.expanded(3),1.3f);}
 }
+// Keep the host range untouched, but make the engraved 0 dB position of
+// the asymmetrical -12/+24 dB makeup dial physically the centre.
+double EmberEditor::HardwareSlider::valueToProportionOfLength(double v) {
+    if(referenceStyle&&getName()=="makeup")return v<=0.?0.5*(v+12.)/12.:0.5+0.5*v/24.;
+    return Slider::valueToProportionOfLength(v);
+}
+double EmberEditor::HardwareSlider::proportionOfLengthToValue(double p) {
+    if(referenceStyle&&getName()=="makeup")return p<=.5?-12.+24.*p:48.*(p-.5);
+    return Slider::proportionOfLengthToValue(p);
+}
+void EmberEditor::HardwareSlider::mouseDown(const MouseEvent& e) {
+    if(referenceStyle&&e.mods.isPopupMenu()) {
+        auto* dialog=new AlertWindow(getName(),"Enter exact value (right-click a knob)",MessageBoxIconType::NoIcon);
+        dialog->addTextEditor("value",getTextFromValue(getValue()),"Value");
+        dialog->addButton("OK",1,KeyPress(KeyPress::returnKey));
+        dialog->addButton("Cancel",0,KeyPress(KeyPress::escapeKey));
+        Component::SafePointer<HardwareSlider> safe(this);
+        dialog->enterModalState(true,ModalCallbackFunction::create([safe,dialog](int result){
+            if(result==1&&safe!=nullptr) {
+                const auto v=safe->getValueFromText(dialog->getTextEditorContents("value"));
+                Slider::ScopedDragNotification gesture(*safe);
+                safe->setValue(v,sendNotificationSync);
+            }
+        }),true);
+        return;
+    }
+    Slider::mouseDown(e);
+}
+void EmberEditor::MeterSlider::choose(int x) {
+    const auto v=x<getWidth()/3?2:x<2*getWidth()/3?1:0;
+    if(v!=getValue()){Slider::ScopedDragNotification gesture(*this);setValue(v,sendNotificationSync);}
+}
+void EmberEditor::MeterSlider::mouseDown(const MouseEvent& e) {
+    if(referenceStyle){grabKeyboardFocus();choose(e.x);}else Slider::mouseDown(e);
+}
+void EmberEditor::MeterSlider::mouseDrag(const MouseEvent& e) {
+    if(referenceStyle)choose(e.x);else Slider::mouseDrag(e);
+}
+void EmberEditor::MeterSlider::mouseUp(const MouseEvent& e) {
+    if(!referenceStyle)Slider::mouseUp(e);
+}
+bool EmberEditor::MeterSlider::keyPressed(const KeyPress& k) {
+    if(referenceStyle&&(k.getKeyCode()==KeyPress::leftKey||k.getKeyCode()==KeyPress::rightKey)){
+        const auto v=jlimit(0.,2.,getValue()+(k.getKeyCode()==KeyPress::leftKey?1.:-1.));
+        if(v!=getValue()){Slider::ScopedDragNotification gesture(*this);setValue(v,sendNotificationSync);}
+        return true;
+    }
+    return Slider::keyPressed(k);
+}
 double EmberEditor::HardwareSlider::snapValue(double attempted,DragMode mode) {
     if(isGain() && mode!=notDragging)
         return ember::gainDetent(0.,attempted,1.,getMinimum(),getMaximum());
@@ -314,6 +374,7 @@ bool EmberEditor::HardwareSlider::keyPressed(const KeyPress& key) {
 }
 EmberEditor::EmberEditor(EmberProcessor& p):AudioProcessorEditor(&p),processor(p) {
     look.loadHardwareImages();setLookAndFeel(&look); addAndMakeVisible(controls);
+    controls.setInterceptsMouseClicks(false,true);
     addKnob("input","INPUT GAIN"," dB",{74,100,142,170});
     addKnob("drive","DRIVE"," %",{74,286,142,170});
     addKnob("preTrim","TRIM"," dB",{74,472,142,170});
@@ -348,13 +409,14 @@ EmberEditor::EmberEditor(EmberProcessor& p):AudioProcessorEditor(&p),processor(p
     meterMode.setName("meterMode");meterMode.setSliderStyle(Slider::LinearHorizontal);
     meterMode.setTextBoxStyle(Slider::NoTextBox,false,0,0);
     meterMode.setSliderSnapsToMousePosition(true);
-    meterMode.setTooltip("Select moving-coil meter source: OUT, IN or GR");
+    meterMode.setTooltip("Select moving-coil meter source: GR, IN or OUT");
+    meterMode.setWantsKeyboardFocus(true);
     controls.addAndMakeVisible(meterMode);meterMode.setBounds(1498+extraEQ,244,198,39);
     meterAttachment=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(p.state,"meterMode",meterMode);
     if(auto xml=parseXML(sasLogoSvg)) logo=Drawable::createFromSVG(*xml);
-    updateTheme();setResizable(true,true);setResizeLimits(1338,513,2675,1025);
-    if(auto* c=getConstrainer())c->setFixedAspectRatio(double(W)/H);
-    setSize(1712,656);startTimerHz(30);
+    updateTheme();setResizable(true,false);setResizeLimits(1024,394,3072,1182);
+    if(auto* c=getConstrainer())c->setFixedAspectRatio(double(hp70ref::width)/hp70ref::height);
+    setSize(hp70ref::width,hp70ref::height);timerCallback();startTimerHz(30);
 }
 EmberEditor::~EmberEditor() {stopTimer();theme.onChange=nullptr;setLookAndFeel(nullptr);}
 void EmberEditor::addKnob(const char* id,const char* caption,const char* suffix,Rectangle<int> r) {
@@ -364,11 +426,12 @@ void EmberEditor::addKnob(const char* id,const char* caption,const char* suffix,
     k->slider.setRotaryParameters(1.25f*MathConstants<float>::pi,2.75f*MathConstants<float>::pi,true);
     k->slider.setTextBoxStyle(Slider::TextBoxBelow,false,r.getWidth()-14,19);
     k->slider.setTextValueSuffix(suffix);
-    k->slider.setTooltip(String(caption)+(String(id)=="input"||String(id)=="output"?" — 1 dB detents, or type an exact value":" — drag or type a value"));
+    k->slider.setTooltip(String(caption)+(String(id)=="input"||String(id)=="output"?" — 1 dB detents; right-click to enter an exact value":" — drag; right-click to enter an exact value"));
     if(auto* param=processor.state.getParameter(id))k->slider.setDoubleClickReturnValue(true,param->convertFrom0to1(param->getDefaultValue()));
     k->label.setText(caption,dontSendNotification);k->label.setJustificationType(Justification::centred);
     k->label.setFont(Font(FontOptions("Arial",13.f,Font::bold).withHorizontalScale(.92f)));k->label.setBounds(r.removeFromBottom(20));
-    k->slider.setBounds(r);controls.addAndMakeVisible(k->label);controls.addAndMakeVisible(k->slider);
+    k->slider.setBounds(r);k->legacyLabel=k->label.getBounds();k->legacySlider=r;
+    controls.addAndMakeVisible(k->label);controls.addAndMakeVisible(k->slider);
     k->attachment=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(processor.state,id,k->slider);
     knobs.push_back(std::move(k));
 }
@@ -376,7 +439,7 @@ void EmberEditor::addSwitch(const char* id,const char* caption,Rectangle<int> r)
     r.translate(0,-12);
     auto s=std::make_unique<Switch>();
     s->button.setName(id);s->button.setButtonText(caption);s->button.setTooltip(String(id)=="bypass"?"IN: processing active (green); BYPASS: dry signal (lamp off)":processor.state.getParameter(id)->getName(64));
-    s->button.setBounds(r);controls.addAndMakeVisible(s->button);
+    s->button.setBounds(r);s->legacyBounds=r;controls.addAndMakeVisible(s->button);
     s->attachment=std::make_unique<AudioProcessorValueTreeState::ButtonAttachment>(processor.state,id,s->button);
     switches.push_back(std::move(s));
 }
@@ -394,12 +457,51 @@ void EmberEditor::updateTheme() {
         combo->setColour(ComboBox::outlineColourId,Colour(0xff7c92a5));combo->setColour(ComboBox::arrowColourId,whiteInk);}
     meterMode.repaint();
     for(auto& s:switches)s->button.repaint();
-    staticPanel=Image();repaint();
+    staticPanel=Image();layoutControls();resized();repaint();
+}
+void EmberEditor::layoutControls() {
+    const bool ref=!look.cel;
+    const auto twoPi=MathConstants<float>::twoPi;
+    for(auto& k:knobs) {
+        k->slider.referenceStyle=ref;
+        k->label.setVisible(!ref);
+        k->slider.setPopupDisplayEnabled(ref,ref,this);
+        if(ref) {
+            if(auto* where=hp70ref::knob(k->slider.getName())) {
+                k->slider.setBounds(where->bounds());
+                const auto halfArc=where->sweep*MathConstants<float>::pi/180.f;
+                k->slider.setRotaryParameters(twoPi-halfArc,twoPi+halfArc,true);
+                k->slider.setTextBoxStyle(Slider::NoTextBox,false,0,0);
+            }
+        } else {
+            k->slider.setTextBoxStyle(Slider::TextBoxBelow,false,k->legacySlider.getWidth()-14,19);
+            k->slider.setBounds(k->legacySlider);k->label.setBounds(k->legacyLabel);
+            k->slider.setRotaryParameters(1.25f*MathConstants<float>::pi,2.75f*MathConstants<float>::pi,true);
+        }
+    }
+    for(auto& s:switches) {
+        if(auto* where=hp70ref::sw(s->button.getName()))
+            s->button.setBounds(ref?where->bounds():s->legacyBounds);
+    }
+    theme.setVisible(!ref);
+    meterMode.referenceStyle=ref;
+    meterMode.setBounds(ref?hp70ref::meterSelectorBounds():Rectangle<int>(1498+extraEQ,244,198,39));
 }
 void EmberEditor::resized() {
     staticPanel=Image();
-    controls.setTransform(AffineTransform());controls.setBounds(0,0,W,H);
-    controls.setTransform(AffineTransform::scale(float(getWidth())/W,float(getHeight())/H));
+    const auto w=look.cel?W:hp70ref::width,h=look.cel?H:hp70ref::height;
+    if(getWidth()<=0||getHeight()<=0)return;
+    controls.setTransform(AffineTransform());controls.setBounds(0,0,w,h);
+    controls.setTransform(AffineTransform::scale(float(getWidth())/w,float(getHeight())/h));
+}
+void EmberEditor::mouseDown(const MouseEvent& e) {
+    if(!e.mods.isPopupMenu())return;
+    PopupMenu menu;menu.addItem(1,"Hardware — approved panel",true,!look.cel);
+    menu.addItem(2,"Cel Shading — legacy panel",true,look.cel);
+    Component::SafePointer<EmberEditor> safe(this);
+    menu.showMenuAsync(PopupMenu::Options().withTargetComponent(this),[safe](int result){
+        if(safe!=nullptr&&result>0)safe->theme.setSelectedId(result,sendNotificationSync);
+    });
 }
 void EmberEditor::panel(Graphics& g,Rectangle<float> r,const String& title,const String&) {
     g.setColour(contour);g.fillRoundedRectangle(r.expanded(1),5);
@@ -519,6 +621,15 @@ void EmberEditor::drawStaticPanel(Graphics& g) {
 }
 void EmberEditor::paint(Graphics& g) {
     if(getWidth()<=0||getHeight()<=0)return;
+    if(!look.cel&&look.reference.isValid()){
+        g.addTransform(AffineTransform::scale(float(getWidth())/hp70ref::width,float(getHeight())/hp70ref::height));
+        g.setImageResamplingQuality(Graphics::highResamplingQuality);
+        g.drawImageAt(look.reference,0,0);
+        hp70ref::drawMasterLegend(g,look.reference);
+        const auto mode=int(processor.state.getRawParameterValue("meterMode")->load());
+        hp70ref::drawMeter(g,look.cleanReferenceMeter,mode==1?vuIn:vuOut,gr,mode);
+        return;
+    }
     // Cache immutable panel work. Meter ticks no longer redraw panel textures,
     // screws, typography and band dividers at the display refresh rate.
     if(!staticPanel.isValid()) {
@@ -545,6 +656,13 @@ void EmberEditor::timerCallback() {
     in=processor.inputMeter.load();out=processor.outputMeter.load();gr=processor.gainReduction.load();
     vuIn=processor.inputVU.load();vuOut=processor.outputVU.load();
     meterSource=int(processor.state.getRawParameterValue("meterMode")->load());
-    repaint(int(getWidth()*(1398.f+extraEQ)/W),int(getHeight()*60.f/H),int(getWidth()*392.f/W)+2,int(getHeight()*670.f/H));
+    for(auto& sw:switches)if(sw->button.getName()=="agc") {
+        const bool active=processor.state.getRawParameterValue("agc")->load()>.5f;
+        const bool bypass=processor.state.getRawParameterValue("bypass")->load()>.5f||processor.agcHostBypassed.load();
+        sw->button.setTooltip(!active?"AGC: OFF":bypass?"AGC: PAUSE":processor.agcLearning.load()?"AGC: LEARN":"AGC: "+String(processor.agcCompensation.load(),1)+" dB");
+    }
+    if(!look.cel)repaint(int(getWidth()*1280.f/hp70ref::width),int(getHeight()*54.f/hp70ref::height),int(getWidth()*216.f/hp70ref::width)+2,int(getHeight()*108.f/hp70ref::height)+2);
+    else repaint(int(getWidth()*(1398.f+extraEQ)/W),int(getHeight()*60.f/H),int(getWidth()*392.f/W)+2,int(getHeight()*670.f/H));
 }
+
 

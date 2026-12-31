@@ -8,11 +8,12 @@ public:
     ~EmberEditor() override;
     void paint(juce::Graphics&) override;
     void resized() override;
+    void mouseDown(const juce::MouseEvent&) override;
 private:
     class PanelLook final : public juce::LookAndFeel_V4 {
     public:
         bool cel=false,eqEnabled=true;
-        juce::Image blackKnob,redKnob,silverKnob;
+        juce::Image blackKnob,redKnob,silverKnob,reference,cleanReferenceMeter;
         void loadHardwareImages();
         juce::Colour ink() const;
         juce::Colour panel() const;
@@ -26,6 +27,10 @@ private:
     class HardwareSlider final : public juce::Slider {
     public:
         double snapValue(double attempted,DragMode mode) override;
+        double valueToProportionOfLength(double) override;
+        double proportionOfLengthToValue(double) override;
+        void mouseDown(const juce::MouseEvent&) override;
+        bool referenceStyle=true;
         void mouseWheelMove(const juce::MouseEvent&,const juce::MouseWheelDetails&) override;
         bool keyPressed(const juce::KeyPress&) override;
     private:
@@ -34,13 +39,25 @@ private:
         float wheelAmount=0.f;
         juce::Time lastWheelTime{};
     };
+    class MeterSlider final : public juce::Slider {
+    public:
+        bool referenceStyle=true;
+        void mouseDown(const juce::MouseEvent&) override;
+        void mouseDrag(const juce::MouseEvent&) override;
+        void mouseUp(const juce::MouseEvent&) override;
+        bool keyPressed(const juce::KeyPress&) override;
+    private:
+        void choose(int x);
+    };
     struct Knob {
         HardwareSlider slider;
+        juce::Rectangle<int> legacySlider,legacyLabel;
         juce::Label label;
         std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> attachment;
     };
     struct Switch {
         juce::ToggleButton button;
+        juce::Rectangle<int> legacyBounds;
         std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> attachment;
     };
     EmberProcessor& processor;
@@ -49,7 +66,7 @@ private:
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<Switch>> switches;
     juce::ComboBox theme;
-    juce::Slider meterMode;
+    MeterSlider meterMode;
     std::unique_ptr<juce::Drawable> logo;
     juce::Image staticPanel;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> themeAttachment;
@@ -60,6 +77,7 @@ private:
     void addKnob(const char* parameter,const char* caption,const char* suffix,juce::Rectangle<int>);
     void addSwitch(const char* parameter,const char* caption,juce::Rectangle<int>);
     void updateTheme();
+    void layoutControls();
     void timerCallback() override;
     void drawStaticPanel(juce::Graphics&);
     void panel(juce::Graphics&,juce::Rectangle<float>,const juce::String&,const juce::String&);
@@ -67,4 +85,5 @@ private:
     void opticalMeter(juce::Graphics&,juce::Rectangle<float>);
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EmberEditor)
 };
+
 

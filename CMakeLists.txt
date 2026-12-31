@@ -42,7 +42,7 @@ if(EMBER_BUILD_PLUGIN)
     AU_MAIN_TYPE kAudioUnitType_Effect
     COPY_PLUGIN_AFTER_BUILD FALSE)
   juce_add_binary_data(HP70Skin SOURCES
-    assets/output_knob.png assets/red_knob.png assets/silver_knob.png)
+    assets/output_knob.png assets/red_knob.png assets/silver_knob.png assets/approved_panel.png)
   juce_generate_juce_header(HarmonicPreamp70)
   target_sources(HarmonicPreamp70 PRIVATE Source/PluginProcessor.cpp Source/PluginEditor.cpp)
   target_compile_definitions(HarmonicPreamp70 PUBLIC
@@ -63,4 +63,5 @@ if(EMBER_BUILD_PLUGIN)
       juce::juce_recommended_config_flags)
   endif()
 endif()
+
 
