@@ -67,17 +67,43 @@ void compareStatic(const juce::Image& image) {
     check(ref.isValid()&&image.getWidth()==hp70ref::width&&image.getHeight()==hp70ref::height,
          "Original approved image dimensions");
     if(!ref.isValid()||!image.isValid())return;
+    const auto expected=hp70ref::withHarmonicsPatina(ref);
+    const auto distance=[](juce::Colour a,juce::Colour b) {
+        return std::max({std::abs(int(a.getRed())-int(b.getRed())),
+            std::abs(int(a.getGreen())-int(b.getGreen())),std::abs(int(a.getBlue())-int(b.getBlue()))});
+    };
+    int changed=0,protectedChanges=0,outsideChanges=0,peak=0,protectedNativeMismatch=0;
+    for(int y=0;y<hp70ref::height;++y)for(int x=0;x<hp70ref::width;++x) {
+        const auto src=ref.getPixelAt(x,y);
+        const auto worn=expected.getPixelAt(x,y);
+        const bool bare=hp70ref::isHarmonicsBareMetal(x,y);
+        if(src!=worn) {
+            ++changed;
+            peak=std::max(peak,distance(src,worn));
+            if(!bare || std::max({src.getRed(),src.getGreen(),src.getBlue()})>48)
+                ++protectedChanges;
+            if(x<1012||x>=1233||y>=509)++outsideChanges;
+        }
+        // Check every non-moving protected pixel of this specific module in
+        // the actual native editor render, including all printed legends.
+        if(x>=1012&&x<1233&&y<509&&!bare&&!hp70ref::isDynamic(x,y)
+           &&distance(src,image.getPixelAt(x,y))>2)++protectedNativeMismatch;
+    }
+    std::cout<<"HARMONICS patina: "<<changed<<" altered metal pixels; maximum channel delta "<<peak
+             <<"; outside module "<<outsideChanges<<"; protected "<<protectedChanges
+             <<"; native protected mismatches "<<protectedNativeMismatch<<"\n";
+    check(changed>=1000&&changed<=15000&&peak<=80,"Visible but subtle localized patina");
+    check(outsideChanges==0 && protectedChanges==0,
+          "Only HARMONICS bare metal altered; printed legends, hardware and all other modules untouched");
+    check(protectedNativeMismatch==0,"All protected HARMONICS static pixels match original in native render");
     int count=0,matches=0;
     for(int y=3;y<hp70ref::height-3;y+=3)for(int x=3;x<hp70ref::width-3;x+=3) {
         if(hp70ref::isDynamic(x,y))continue;
-        const auto a=ref.getPixelAt(x,y),b=image.getPixelAt(x,y);
-        const auto distance=std::max({std::abs(int(a.getRed())-int(b.getRed())),
-             std::abs(int(a.getGreen())-int(b.getGreen())),std::abs(int(a.getBlue())-int(b.getBlue()))});
-        ++count;if(distance<=2)++matches;
+        ++count;if(distance(expected.getPixelAt(x,y),image.getPixelAt(x,y))<=2)++matches;
     }
     const double similarity=count>0?double(matches)/count:0.;
     std::cout<<"Photographic static pixels >= visual tolerance: "<<similarity*100.<<"% ("<<matches<<"/"<<count<<")\n";
-    check(similarity>=.999,"Static artwork matches approved image, outside moving elements");
+    check(similarity>=.999,"Static artwork matches approved image plus localized HARMONICS patina");
 }
 juce::Image renderState(bool active,bool eqEnabled,bool filters,const char* filename,bool geometry,bool compare) {
     EmberProcessor p;

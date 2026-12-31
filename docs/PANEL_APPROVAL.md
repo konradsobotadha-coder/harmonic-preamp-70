@@ -38,3 +38,13 @@ The release job requires explicit visual approval in addition to passing
 DSP/host/platform tests. Until the user approves an actual native-editor
 snapshot, commitments containing only the build-macOS marker are testing
 candidates, not release candidates.
+
+## HARMONICS finish revision
+
+At the user's request the HARMONICS module alone has a light, deterministic
+oxide and fine scuff layer applied to bare dark metal. The original photograph
+remains the embedded source. The title, rule, scale numerals, legends,
+fasteners, controls, lamps, surrounding rim and every other module are
+protected by a measured mask and original-pixel luminance guard. The editor
+smoke test checks the actual native protected pixels and the exact localized
+texture against the original. No DSP or parameter geometry changes.

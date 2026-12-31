@@ -3,11 +3,32 @@
 #include <JuceHeader.h>
 #include "PanelSwitch.h"
 #include "HorizontalLever.h"
+#include "HarmonicsPatina.h"
 #include <array>
 #include <cmath>
 
 namespace hp70ref {
 constexpr int width = 1536, height = 591;
+inline juce::Image withHarmonicsPatina(const juce::Image& original) {
+    if(!original.isValid()||original.getWidth()!=width||original.getHeight()!=height)
+        return original;
+    auto worn=original.createCopy();
+    // A once-per-editor texture operation, never part of the audio thread.
+    // Do not mutate the cached original, nor a single protected pixel.
+    for(int y=50;y<=483;++y)for(int x=1022;x<=1222;++x) {
+        if(!isHarmonicsBareMetal(x,y))continue;
+        const auto src=original.getPixelAt(x,y);
+        const FinishRGB rgb{float(src.getRed()),float(src.getGreen()),float(src.getBlue())};
+        const auto altered=harmonicsPatinaPixel(x,y,rgb);
+        if(altered.r==rgb.r && altered.g==rgb.g && altered.b==rgb.b)continue;
+        worn.setPixelAt(x,y,juce::Colour::fromRGBA(
+            juce::uint8(juce::roundToInt(altered.r)),
+            juce::uint8(juce::roundToInt(altered.g)),
+            juce::uint8(juce::roundToInt(altered.b)),src.getAlpha()));
+    }
+    return worn;
+}
+
 struct Knob {
     const char* id;
     int x,y,r;
