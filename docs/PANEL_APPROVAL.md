@@ -41,10 +41,12 @@ candidates, not release candidates.
 
 ## HARMONICS finish revision
 
-At the user's request the HARMONICS module alone has a light, deterministic
-oxide and fine scuff layer applied to bare dark metal. The original photograph
+At the user's request the HARMONICS module alone has a pronounced, deterministic
+layer of clustered oxide, flaking corrosion and irregular metal scuffs applied to bare dark metal. The original photograph
 remains the embedded source. The title, rule, scale numerals, legends,
 fasteners, controls, lamps, surrounding rim and every other module are
-protected by a measured mask and original-pixel luminance guard. The editor
+protected by a measured mask and original-pixel luminance guard. The mask
+feathers the patina inward; scratches have individuated curvature, intermittent
+exposed metal, variable width and recessed shadows. The editor
 smoke test checks the actual native protected pixels and the exact localized
 texture against the original. No DSP or parameter geometry changes.

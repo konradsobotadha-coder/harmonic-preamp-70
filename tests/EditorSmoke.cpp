@@ -92,7 +92,7 @@ void compareStatic(const juce::Image& image) {
     std::cout<<"HARMONICS patina: "<<changed<<" altered metal pixels; maximum channel delta "<<peak
              <<"; outside module "<<outsideChanges<<"; protected "<<protectedChanges
              <<"; native protected mismatches "<<protectedNativeMismatch<<"\n";
-    check(changed>=1000&&changed<=15000&&peak<=80,"Visible but subtle localized patina");
+    check(changed>=12000&&changed<=34000&&peak<=165,"Strong localized patina and convincing metal scratches");
     check(outsideChanges==0 && protectedChanges==0,
           "Only HARMONICS bare metal altered; printed legends, hardware and all other modules untouched");
     check(protectedNativeMismatch==0,"All protected HARMONICS static pixels match original in native render");
