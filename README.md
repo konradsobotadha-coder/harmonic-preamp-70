@@ -1,10 +1,48 @@
 # Harmonic Preamp 70
 
-**An original, open-source analog-inspired channel strip.** Version 0.5.0 — beta for DAW testing (release gated on CI).
+**Harmonic Preamp 70 v0.5.0 Beta** — an original, open-source analog-inspired channel strip, ready for controlled DAW testing.
+
+**Windows x64 VST3: validated · macOS Apple Silicon AU: validated · AGPL-3.0-or-later**
 
 A class-A-inspired preamp, four-band proportional-Q equalizer, program-dependent optical compressor/limiting mode and independently adjustable even/odd harmonic color.
 
 > This is a behavioral approximation designed independently, not an authorized product or an exact circuit clone. No third-party commercial code, schematics, sampled impulses, model weights, hardware photos or brand assets are included. The SAS logo is original project artwork. Sound matching is an open research goal, not a claim.
+
+## 0.5.0 Beta — downloads and validation
+
+The beta is built from [commit `3866a51`](https://github.com/konradsobotadha-coder/harmonic-preamp-70/commit/3866a513d9f7a4c2eb94ddc4281d5612984e7593). The Windows binary and DSP tests passed on GitHub Actions; the native macOS AU passed on CircleCI using an Apple Silicon runner. The same source revision was tested on both platforms.
+
+| Platform | Beta package | Validation |
+| --- | --- | --- |
+| Windows x64 | [VST3 ZIP (GitHub Actions)](https://github.com/konradsobotadha-coder/harmonic-preamp-70/actions/runs/53039788817/artifacts/18360397589) | PASS — pluginval 1.0.4, strictness 5; native editor smoke |
+| macOS Apple Silicon | [AU ZIP (CircleCI)](https://output.circle-artifacts.com/output/job/3a98fb91-c12a-4705-ad34-fd95d1b5984d/artifacts/0/HP70-macOS-0.5.0-beta-AppleSilicon-AU/HP70-0.5.0-beta-macOS-AppleSilicon-AU.zip) | PASS — Apple `auval` (exit 0, `AU VALIDATION SUCCEEDED`), native editor and in-process render |
+
+- [GitHub Actions — Windows and DSP validation](https://github.com/konradsobotadha-coder/harmonic-preamp-70/actions/runs/53039788817)
+- [CircleCI — macOS AU validation and artifacts](https://app.circleci.com/pipelines/github/konradsobotadha-coder/harmonic-preamp-70/27/workflows/2e786b86-f1db-4d5e-b30c-82e391289c47/jobs/8/artifacts)
+- [Apple auval log](https://output.circle-artifacts.com/output/job/3a98fb91-c12a-4705-ad34-fd95d1b5984d/artifacts/0/validation/auval.log) · [AU load/render log](https://output.circle-artifacts.com/output/job/3a98fb91-c12a-4705-ad34-fd95d1b5984d/artifacts/0/validation/au-smoke.log)
+- [Corresponding project source ZIP](https://output.circle-artifacts.com/output/job/3a98fb91-c12a-4705-ad34-fd95d1b5984d/artifacts/0/HP70-macOS-0.5.0-beta-AppleSilicon-AU/HP70-corresponding-project-source.zip) (also included in the Windows ZIP).
+- [Native editor screenshot from the validated macOS build](https://output.circle-artifacts.com/output/job/3a98fb91-c12a-4705-ad34-fd95d1b5984d/artifacts/0/native-editor/native-editor-reference.png)
+
+CI artifacts may expire or require sign-in. See [GitHub Releases](https://github.com/konradsobotadha-coder/harmonic-preamp-70/releases) for persistent release assets when available.
+
+**SHA-256 of the verified beta ZIPs**
+
+```text
+e159c8c306e8d1be64e91026b020f9ee68e483e3db0966d9090861dac1889ae7  Windows x64 VST3
+223a9aef681c61b4fe5647dbd59c3695ba87b3fdbc125d56e5579085f89a1a21  Mac Apple Silicon AU
+```
+
+DSP regression tests and AddressSanitizer/UndefinedBehaviorSanitizer passed. The native AU rendered stereo at 48 kHz / 128 samples and 96 kHz / 512 samples; reported latency was 32 samples. Both platform builds passed the native editor tests, including the approved switch directions and artwork checks.
+
+**Beta limitations:** manual DAW compatibility, long-session stability, listening tests and automation/session recall in real hosts still need testing. The AU is ad-hoc signed for testing, not notarized. Windows VST3 is x64; AU is Apple Silicon arm64. Intel macOS, macOS VST3, VST2 and AAX are not included. Test copies on non-production sessions first.
+
+### 0.5.0 Beta highlights
+
+- Final original photographic hardware panel: brushed EQ, dark preamp/comp/master panels, weathered olive-gray Harmonics, preserved lettering, green VU and indicators.
+- Correct horizontal large toggle travel and vertical HPF/EQ/LPF selectors; original control geometry and state restoration.
+- Four-band EQ with independent HPF/LPF, optical compression/leveling mode, separate even/odd harmonic intensity and blend.
+- Detented input and output controls, fixed 4× oversampling, latency-aligned mix, optional AGC and three meter modes.
+- Cross-platform automated verification, including native ARM64 AU registration and the official Apple validator.
 
 ## Signal flow
 
@@ -31,12 +69,12 @@ The 0.2.0 [hardware](docs/hardware-preview.png) and [cel shading](docs/cel-shadi
 
 | Platform | Plug-in formats | Status |
 | --- | --- | --- |
-| Windows x64 | VST3 | 0.5.0 beta: release only after native editor, DSP and pluginval pass |
-| macOS Apple Silicon | Native arm64 AU (.component) only | 0.5.0 beta: release only after native arm64 and signature checks, editor smoke, in-process AU smoke and Apple auval pass. |
+| Windows x64 | VST3 | 0.5.0 Beta validated — GitHub Actions |
+| macOS Apple Silicon | Native arm64 AU (.component) only | 0.5.0 Beta validated — CircleCI, native arm64 + auval + renderer |
 | Windows | AU | Not supported by the format/platform |
 | VST2 | — | Not included |
 
-The build uses C++17, CMake 3.22+ and JUCE 8.0.12 (AGPL option). GitHub Actions builds Windows on each normal push; the standard GitHub macOS runner is requested by the beta build marker or manual dispatch. The 0.2.0 Windows build passed and produced a VST3 artifact. CircleCI previously built universal test bundles. This beta targets Apple Silicon (arm64) natively, uses bundle discovery, reads CFBundleExecutable, verifies architecture and an ad-hoc signature, archives only the AU bundle, and runs independent native in-process AU load/render and auval gates. CI validators time out explicitly rather than hanging indefinitely; timeouts or failed scans are not counted as passes. Windows now gates the beta on pluginval 1.0.4 at strictness 5. CI logs determine validation status, not the existence of an archive. No commercial signing certificates or notarization credentials are included. A prerelease is created only when the DSP, Windows and macOS validation jobs all pass on the approved commit.
+The build uses C++17, CMake 3.22+ and JUCE 8.0.12 (AGPL option). GitHub Actions builds Windows on each normal push; the standard GitHub macOS runner is requested by the beta build marker or manual dispatch. CircleCI is the validated macOS fallback when the GitHub-hosted arm64 runner is unavailable. This beta targets Apple Silicon (arm64) natively, uses per-user component installation and controlled registrar rescan if the initial discovery fails, reads CFBundleExecutable, verifies architecture and an ad-hoc signature, archives only the AU bundle, and runs independent native in-process AU load/render and auval gates. CI validators time out explicitly rather than hanging indefinitely; timeouts or failed scans are not counted as passes. Windows now gates the beta on pluginval 1.0.4 at strictness 5. CI logs determine validation status, not the existence of an archive. No commercial signing certificates or notarization credentials are included. The validated beta is ready for DAW testing after DSP, Windows and macOS checks pass on the same approved source revision; the existing automated GitHub prerelease job retains its strict all-jobs gate. No failing, untested or timed-out build is advertised as validated.
 
 ### Optional CircleCI fallback (macOS)
 
