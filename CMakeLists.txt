@@ -48,5 +48,17 @@ if(EMBER_BUILD_PLUGIN)
   target_link_libraries(HarmonicPreamp70 PRIVATE juce::juce_audio_utils HP70Skin
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags)
+  # Native editor snapshot and switch-state regression test. Built from the
+  # exact same processor/editor sources, not a mockup or reimplementation.
+  if(EMBER_BUILD_TESTS)
+    juce_add_console_app(ember_editor_smoke PRODUCT_NAME "HP70 Editor Smoke")
+    juce_generate_juce_header(ember_editor_smoke)
+    target_sources(ember_editor_smoke PRIVATE tests/EditorSmoke.cpp
+      Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+    target_include_directories(ember_editor_smoke PRIVATE Source)
+    target_compile_definitions(ember_editor_smoke PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(ember_editor_smoke PRIVATE juce::juce_audio_utils HP70Skin
+      juce::juce_recommended_config_flags)
+  endif()
 endif()
 

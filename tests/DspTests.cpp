@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "ChannelDSP.h"
 #include "GainStep.h"
+#include "PanelSwitch.h"
 #include <chrono>
 #include <cstdlib>
 #include <iomanip>
@@ -310,6 +311,35 @@ int main() {
         check(symmetric,"Fixed integer gain detents symmetric about zero");
         Params p;p.output=30;check(bounded(p).output==24,"Master positive DSP range +24 dB");
         p.output=-30;check(bounded(p).output==-24,"Master negative DSP range -24 dB");
+    }
+    {
+        bool onOff=true,filter=true;
+        for(auto id:{"preOn","compOn","harmOn"}) {
+            auto on=panelSwitch(id,true),off=panelSwitch(id,false);
+            onOff &= on.axis==SwitchAxis::horizontal && on.firstSelected && on.lampOn &&
+                     !off.firstSelected && !off.lampOn && on.hasLamp &&
+                     std::string_view(on.first)=="ON" && std::string_view(on.second)=="OFF";
+        }
+        check(onOff,"PREAMP COMP HARM switch left ON right OFF and lamp");
+        auto comp=panelSwitch("limit",false),lim=panelSwitch("limit",true);
+        check(comp.axis==SwitchAxis::horizontal && comp.firstSelected && !lim.firstSelected &&
+              !comp.hasLamp && std::string_view(comp.first)=="COMP" &&
+              std::string_view(comp.second)=="LIMIT","COMP LIMIT independent switch direction");
+        for(auto id:{"eqOn","hpOn","lpOn"}) {
+            auto on=panelSwitch(id,true),off=panelSwitch(id,false);
+            filter &= on.axis==SwitchAxis::vertical && on.firstSelected && on.lampOn &&
+                      !off.firstSelected && !off.lampOn &&
+                      std::string_view(on.first)=="IN" && std::string_view(on.second)=="OUT";
+        }
+        check(filter,"EQ HPF LPF switch up IN down OUT and lamp");
+        check(!panelSwitch("hpOn",true,false).lampOn && !panelSwitch("lpOn",true,false).lampOn,
+              "EQ bypass extinguishes filter lamps");
+        auto in=panelSwitch("bypass",false),byp=panelSwitch("bypass",true);
+        check(in.axis==SwitchAxis::horizontal && in.firstSelected && in.lampOn &&
+              !byp.firstSelected && !byp.lampOn && std::string_view(in.first)=="IN" &&
+              std::string_view(in.second)=="BYPASS","Master IN left green BYPASS right dark");
+        check(panelSwitch("agc",true).lampOn && !panelSwitch("agc",false).lampOn,
+              "AGC lamp follows switch");
     }
     {
         Params p;p.drive=65;p.reduction=50;p.harmonic=85;p.even=60;p.odd=65;

@@ -29,3 +29,7 @@ Do not treat this as a certified release or an exact emulation. Test in a spare 
 - Output's normalized automation mapping changed with the expanded upper range. Check old DAW automation before replacing earlier builds.
 - Verify green lamps beside each stage switch, HPF/LPF lamps extinguish when EQ is disabled, bypass indicator is lit when master processing is active, and green VU backlight with legible GR/IN/OUT modes.
 - Verify native editor at default and minimum scale: no clipped scales, labels, or toggles. Original 3D knob assets are rendered from assets/render_knobs.py; the photographed concept art is not the native editor.
+
+### Switch truth table and actual editor screenshots
+
+The graphical switch direction, engraved position names and lamp state derive from a single tested switch-state function. PREAMP, COMP and HARM use horizontal ON-left/OFF-right; COMP/LIMIT is a separately attached horizontal mode selector. EQ, HPF and LPF use vertical IN-up/OUT-down. MASTER uses horizontal IN-left/BYPASS-right, with green showing actual master engagement (not bypass). AGC uses a pushbutton and separate lamp. The native editor test generates active, bypassed and EQ-off snapshots from the exact JUCE editor sources; it verifies component geometry, parameter attachment, gain midpoint and rendered lamp pixels. It is included in platform CI. Concept renderings are not a substitute for these screenshots or DAW tests.

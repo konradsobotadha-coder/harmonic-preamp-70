@@ -18,11 +18,21 @@ jobs:
             cmake -S . -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
       - run:
           name: Build native arm64 VST3 and AU
-          command: cmake --build build --config Release --target HarmonicPreamp70_VST3 HarmonicPreamp70_AU ember_dsp_tests --parallel 4
+          command: cmake --build build --config Release --target HarmonicPreamp70_VST3 HarmonicPreamp70_AU ember_dsp_tests ember_editor_smoke --parallel 4
           no_output_timeout: 30m
       - run:
           name: Run DSP tests
           command: ctest --test-dir build -C Release --output-on-failure
+      - run:
+          name: Native editor snapshot and state verification
+          command: |
+            mkdir -p validation
+            exe="$(find build -type f \( -name 'HP70 Editor Smoke' -o -name ember_editor_smoke \) -perm -111 -print -quit)"
+            test -n "$exe"
+            "$exe" | tee validation/editor-smoke.txt
+      - store_artifacts:
+          path: validation
+          destination: native-editor
       - run:
           name: Verify architecture and package test bundles
           command: bash scripts/package-macos.sh

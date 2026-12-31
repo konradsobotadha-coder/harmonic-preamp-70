@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include "SasLogo.h"
 #include "GainStep.h"
+#include "PanelSwitch.h"
 #include "BinaryData.h"
 using namespace juce;
 namespace {
@@ -188,7 +189,7 @@ void EmberEditor::PanelLook::drawLinearSlider(Graphics& g,int x,int y,int w,int 
     g.setColour(contour);g.fillRoundedRectangle(body,5);
     g.setColour(Colour(0xff3f4750));g.drawRoundedRectangle(body.reduced(2),3,1.3f);
     const char* labels[]{"OUT","IN","GR"};
-    const float left=float(x+10),right=float(x+w-10),cy=body.getCentreY();
+    const float left=float(x+25),right=float(x+w-25),cy=body.getCentreY();
     for(int i=0;i<3;++i) {
         const float q=left+(right-left)*i/2.f;
         drawText(g,labels[i],{q-19,float(y),38,15},11.f,whiteInk,Justification::centred,true);
@@ -220,29 +221,29 @@ void pilotLamp(Graphics& g,float x,float y,bool on) {
 }
 void EmberEditor::PanelLook::drawToggleButton(Graphics& g,ToggleButton& b,bool hover,bool) {
     const auto bounds=b.getLocalBounds().toFloat();const bool active=b.getToggleState();
-    const bool limit=b.getName()=="limit",master=b.getName()=="bypass";
-    const bool eq=b.getName()=="eqOn";
-    if(limit||b.getName()=="compOn"||b.getName()=="preOn"||b.getName()=="harmOn") {
-        const float cx=bounds.getCentreX()-(limit?0.f:7.f),cy=bounds.getCentreY()+5.f,radius=14.f;
+    const auto name=b.getName();
+    const auto spec=ember::panelSwitch(name.toRawUTF8(),active,eqEnabled);
+    if(spec.axis==ember::SwitchAxis::horizontal) {
+        const float cx=bounds.getCentreX()-(spec.hasLamp?7.f:0.f),cy=bounds.getCentreY()+5.f,radius=14.f;
         auto flange=Rectangle<float>(cx-radius,cy-radius,2*radius,2*radius);
         g.setColour(Colours::black.withAlpha(.7f));g.fillEllipse(flange.translated(3,4).expanded(1));
         g.setGradientFill(ColourGradient(Colour(0xffdfd1af),cx-12,cy-12,Colour(0xff574c3b),cx+12,cy+12,false));
         g.fillEllipse(flange);g.setColour(contour);g.drawEllipse(flange,1.3f);
         g.setColour(Colour(0xffb5a68e));g.drawEllipse(flange.reduced(3),2);
         g.setColour(Colour(0xff26221d));g.fillEllipse(flange.reduced(6));
-        const bool right=limit?active:!active;
-        const float tx=cx+(right?13.f:-13.f),ty=cy-5.f;
+        const bool right=!spec.firstSelected;
+        const float tx=cx+(right?13.f:-13.f),ty=cy;
         g.setColour(contour);g.drawLine(cx,cy,tx,ty,10);
         g.setGradientFill(ColourGradient(Colour(0xffeee6d4),cx,cy-4,Colour(0xff816f54),cx,cy+4,false));
         g.drawLine(cx,cy,tx,ty,7);g.fillEllipse(tx-4,ty-4,8,8);
         g.setColour(Colour(0xfff9f0d7));g.fillEllipse(tx-2,ty-3,3,3);
-        drawText(g,limit?"COMP":"ON",{cx-43,cy-36,42,15},11.f,whiteInk,Justification::centred,true);
-        drawText(g,limit?"LIMIT":"OFF",{cx+1,cy-36,42,15},11.f,whiteInk,Justification::centred,true);
-        if(!limit)pilotLamp(g,cx+39,cy+3,active);
+        drawText(g,spec.first,{cx-43,cy-36,42,15},11.f,whiteInk,Justification::centred,true);
+        drawText(g,spec.second,{cx+1,cy-36,42,15},11.f,whiteInk,Justification::centred,true);
+        if(spec.hasLamp)pilotLamp(g,cx+39,cy+3,spec.lampOn);
         if(hover){g.setColour(whiteInk.withAlpha(.55f));g.drawEllipse(flange.expanded(2),1);}
         return;
     }
-    if(b.getName()=="agc") {
+    if(spec.axis==ember::SwitchAxis::push) {
         const float cx=bounds.getCentreX(),cy=bounds.getCentreY()+3.f;
         auto btn=Rectangle<float>(cx-18,cy-18,36,36);
         g.setColour(contour);g.fillEllipse(btn.expanded(3).translated(4,5));
@@ -251,17 +252,16 @@ void EmberEditor::PanelLook::drawToggleButton(Graphics& g,ToggleButton& b,bool h
         g.setColour(active?Colour(0xfffca51b):Colour(0xff303840));g.fillEllipse(btn.reduced(5));
         g.setColour(active?Colour(0xffffe0a1):Colour(0xff68737c));g.fillEllipse(btn.reduced(10).translated(-2,-2));
         g.setColour(contour);g.drawEllipse(btn.reduced(5),2);
-        pilotLamp(g,cx+35,cy,active);
+        pilotLamp(g,cx+35,cy,spec.lampOn);
         drawText(g,"AGC",bounds.withHeight(18),13,whiteInk,Justification::centred,true);
-        drawText(g,active?"ON":"OFF",{cx-25,cy+21,50,13},10.5f,whiteInk,Justification::centred,true);
+        drawText(g,spec.firstSelected?spec.first:spec.second,{cx-25,cy+21,50,13},10.5f,whiteInk,Justification::centred,true);
         if(hover){g.setColour(whiteInk);g.drawEllipse(btn.expanded(3),1.2f);}
         return;
     }
-    const bool up=active;
+    const bool up=spec.firstSelected;
     const float cx=bounds.getCentreX()-9.f,cy=bounds.getCentreY(),r=13.f;
     const auto flange=Rectangle<float>(cx-r,cy-r,r*2,r*2);
-    const bool filter=b.getName()=="hpOn"||b.getName()=="lpOn";
-    pilotLamp(g,cx+29,cy,master?!active:active&&(!filter||eqEnabled));
+    if(spec.hasLamp)pilotLamp(g,cx+29,cy,spec.lampOn);
     g.setColour(contour);g.fillEllipse(flange.translated(5,7).expanded(2));
     g.setColour(Colour(0xffb28c55));g.fillEllipse(flange.expanded(1));g.setColour(contour);g.drawEllipse(flange.expanded(1),3);
     g.setColour(Colour(0xffe8c690));g.fillEllipse(flange.reduced(3));g.setColour(contour);g.drawEllipse(flange.reduced(3),2);
@@ -270,8 +270,8 @@ void EmberEditor::PanelLook::drawToggleButton(Graphics& g,ToggleButton& b,bool h
     g.setColour(contour);g.drawLine(cx,cy,cx,ty,13);g.fillEllipse(cx-7,ty-7,14,14);
     g.setColour(Colour(0xffb6a48a));g.drawLine(cx,cy,cx,ty,8);
     g.setColour(Colour(0xfff4e3bf));g.fillEllipse(cx-5,ty-5,10,10);
-    drawText(g,eq?"IN":"ON",{cx-30,cy-29.f,60,12},10.2f,whiteInk,Justification::centred,true);
-    drawText(g,eq?"OUT":"OFF",{cx-30,cy+21.f,60,12},10.2f,whiteInk,Justification::centred,true);
+    drawText(g,spec.first,{cx-30,cy-29.f,60,12},10.2f,whiteInk,Justification::centred,true);
+    drawText(g,spec.second,{cx-30,cy+21.f,60,12},10.2f,whiteInk,Justification::centred,true);
     if(hover){g.setColour(whiteInk.withAlpha(.55f));g.drawEllipse(flange.expanded(3),1.3f);}
 }
 double EmberEditor::HardwareSlider::snapValue(double attempted,DragMode mode) {
@@ -324,8 +324,8 @@ EmberEditor::EmberEditor(EmberProcessor& p):AudioProcessorEditor(&p),processor(p
     }
     addKnob("hpFreq","CUTOFF"," Hz",{365,558,166,148});
     addKnob("lpFreq","CUTOFF"," Hz",{986,558,166,148});
-    addSwitch("hpOn","HPF",{292,590,82,85});
-    addSwitch("lpOn","LPF",{1154,590,82,85});
+    addSwitch("hpOn","HPF",{292,590,68,85});
+    addSwitch("lpOn","LPF",{1160,590,68,85});
     addKnob("reduction","REDUCTION"," %",{975+extraEQ,100,144,170});
     addKnob("makeup","MAKEUP"," dB",{975+extraEQ,285,144,170});
     addKnob("sc","SC FILTER"," Hz",{975+extraEQ,470,144,157});
@@ -339,7 +339,7 @@ EmberEditor::EmberEditor(EmberProcessor& p):AudioProcessorEditor(&p),processor(p
     addSwitch("preOn","PREAMP",{83,650,124,80});
     addSwitch("eqOn","EQ",{709,590,86,85});
     addSwitch("harmOn","HARM",{1219+extraEQ,650,124,80});
-    addSwitch("bypass","BYPASS",{1682+extraEQ,629,88,94});
+    addSwitch("bypass","BYPASS",{1669+extraEQ,629,118,94});
     addSwitch("agc","AGC",{1545+extraEQ,633,110,75});
     theme.addItem("Hardware",1);theme.addItem("Cel Shading",2);
     controls.addAndMakeVisible(theme);theme.setBounds(W-202,765,146,30);
@@ -375,12 +375,13 @@ void EmberEditor::addKnob(const char* id,const char* caption,const char* suffix,
 void EmberEditor::addSwitch(const char* id,const char* caption,Rectangle<int> r) {
     r.translate(0,-12);
     auto s=std::make_unique<Switch>();
-    s->button.setName(id);s->button.setButtonText(caption);s->button.setTooltip(processor.state.getParameter(id)->getName(64));
+    s->button.setName(id);s->button.setButtonText(caption);s->button.setTooltip(String(id)=="bypass"?"IN: processing active (green); BYPASS: dry signal (lamp off)":processor.state.getParameter(id)->getName(64));
     s->button.setBounds(r);controls.addAndMakeVisible(s->button);
     s->attachment=std::make_unique<AudioProcessorValueTreeState::ButtonAttachment>(processor.state,id,s->button);
     switches.push_back(std::move(s));
 }
 void EmberEditor::updateTheme() {
+    look.eqEnabled=processor.state.getRawParameterValue("eqOn")->load()>0.5f;
     look.cel=processor.state.getRawParameterValue("theme")->load()>0.5f;lastCel=look.cel;look.applyColours();
     for(auto& k:knobs) {
         const auto legend=(!look.cel&&isEqBand(k->slider.getName()))?darkInk:whiteInk;
@@ -512,10 +513,9 @@ void EmberEditor::drawStaticPanel(Graphics& g) {
     drawText(g,"HPF  12 dB/OCT",{350,519,150,22},12,whiteInk,Justification::centred,true);
     drawText(g,"LPF  12 dB/OCT",{982,519,150,22},12,whiteInk,Justification::centred,true);
     drawText(g,"EQ",{706,534,92,22},13,whiteInk,Justification::centred,true);
-    drawText(g,"BYPASS",{1671+extraEQ,614,110,18},11,whiteInk,Justification::centred,true);
     g.setColour(contour);g.drawHorizontalLine(736,15,W-15);
-    g.setColour(whiteInk.withAlpha(.7f));g.drawHorizontalLine(777,55,646);g.drawHorizontalLine(777,798,1165);
-    if(logo)logo->drawWithin(g,{657,744,124,66},RectanglePlacement::centred,1.f);
+    g.setColour(whiteInk.withAlpha(.7f));g.drawHorizontalLine(777,55,982);g.drawHorizontalLine(777,1158,1870);
+    if(logo)logo->drawWithin(g,{1008,744,124,66},RectanglePlacement::centred,1.f);
 }
 void EmberEditor::paint(Graphics& g) {
     if(getWidth()<=0||getHeight()<=0)return;
