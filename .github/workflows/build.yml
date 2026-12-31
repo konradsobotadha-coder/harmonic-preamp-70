@@ -69,7 +69,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist
           Copy-Item -Recurse "build/HarmonicPreamp70_artefacts/Release/VST3/Harmonic Preamp 70.vst3" dist
-          Copy-Item LICENSE,README.md dist
+          Copy-Item LICENSE,README.md,docs/BETA_TEST.md,docs/BETA_TEST_PL.md dist
           git archive --format=zip --prefix=harmonic-preamp-70/ HEAD -o dist/HP70-corresponding-project-source.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -93,6 +93,7 @@ jobs:
       - run: ctest --test-dir build -C Release --output-on-failure
       - name: Native editor snapshot and state verification
         run: |
+          set -euo pipefail
           mkdir -p validation
           exe="$(find build -type f \( -name 'HP70 Editor Smoke' -o -name ember_editor_smoke \) -perm -111 -print -quit)"
           test -n "$exe"
@@ -105,13 +106,13 @@ jobs:
           if-no-files-found: ignore
       - name: Verify architecture and package test bundles
         run: bash scripts/package-macos.sh
+      - name: Validate native Audio Unit
+        run: bash scripts/validate-macos.sh
       - uses: actions/upload-artifact@v4
         with:
           name: HP70-0.5.0-beta-macOS-AppleSilicon-AU
           path: dist/
           if-no-files-found: error
-      - name: Validate native Audio Unit
-        run: bash scripts/validate-macos.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -142,12 +143,15 @@ jobs:
         run: |
           test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
           (cd release/windows && zip -qr ../HP70-0.5.0-beta-Windows-x64-VST3.zip .)
+          cp release/macos/HP70-0.5.0-beta-macOS-AppleSilicon-AU.zip release/
+          cp release/macos/HP70-corresponding-project-source.zip release/
+          (cd release && sha256sum ./*.zip > SHA256SUMS.txt)
           gh release create v0.5.0-beta \
             --target "$GITHUB_SHA" --prerelease \
             --title "Harmonic Preamp 70 0.5.0 beta — ready for DAW testing" \
-            --notes "Automated DSP, Windows x64 VST3 and macOS Apple Silicon AU validation passed. Experimental beta, not production-ready or notarized. New graphite hardware theme, green VU and module indicators, wider EQ, and symmetric ±24 dB output with fixed 1 dB detents. Verify existing Output automation because the normalized range changed." \
+            --notes "Automated DSP, Windows x64 VST3 and macOS Apple Silicon AU validation passed. Experimental beta, not production-ready or notarized. Approved photographed hardware panel, weathered olive HARMONICS, horizontal large toggle travel, green VU and module indicators, wider EQ, and symmetric ±24 dB output with fixed 1 dB detents. Manual DAW testing is still required. Test AU is ad-hoc signed, not notarized. See the beta test instructions in the package or corresponding source. Verify existing Output automation because the normalized range changed." \
             release/HP70-0.5.0-beta-Windows-x64-VST3.zip \
-            release/macos/HP70-0.5.0-beta-macOS-AppleSilicon-AU.zip \
-            release/macos/HP70-corresponding-project-source.zip \
-            release/macos/SHA256SUMS.txt
+            release/HP70-0.5.0-beta-macOS-AppleSilicon-AU.zip \
+            release/HP70-corresponding-project-source.zip \
+            release/SHA256SUMS.txt
 

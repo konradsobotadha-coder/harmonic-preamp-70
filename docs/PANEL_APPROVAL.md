@@ -35,9 +35,8 @@ movement, horizontal lever-tip direction and fixed off-axis pixels, and
 matching static source pixels outside moving elements.
 
 The release job requires explicit visual approval in addition to passing
-DSP/host/platform tests. Until the user approves an actual native-editor
-snapshot, commitments containing only the build-macOS marker are testing
-candidates, not release candidates.
+DSP/host/platform tests. The accepted design is now the beta visual baseline. Native editor regression
+checks and platform/host validation must pass before publishing it.
 
 ## HARMONICS finish revision
 
@@ -53,4 +52,4 @@ fasteners, outer rim, knobs, horizontally travelling toggle, lamp and all
 other modules retain their existing construction, bounds and parameter states.
 The native-editor smoke test checks the protected static pixels, the
 localized material and both horizontal lever positions. No DSP or parameter
-changes. A new native screenshot is required before visual release approval.
+changes. The user accepted the complete updated appearance as the final beta design on 2026-12-31. The actual native editor regression tests on both target platforms remain mandatory before the beta can be published.

@@ -1,6 +1,6 @@
 # Harmonic Preamp 70
 
-**An original, open-source analog-inspired channel strip.** Version 0.5.0 — beta candidate.
+**An original, open-source analog-inspired channel strip.** Version 0.5.0 — beta for DAW testing (release gated on CI).
 
 A class-A-inspired preamp, four-band proportional-Q equalizer, program-dependent optical compressor/limiting mode and independently adjustable even/odd harmonic color.
 
@@ -21,22 +21,22 @@ Input → Class-A-inspired preamp → HPF / 4-band EQ / LPF → Opto dynamics �
 - **Mix/output:** latency-matched parallel processing; metering in dBFS and gain reduction. Optional AGC learns a bounded RMS level correction after control changes (250 ms settling, 1.5 s active signal measurement), then holds it with a smooth gain transition. Output trim remains manual and independent. AGC is off by default; it is not a limiter or a continuous gain rider.
 - **Gain detents:** fixed 1 dB steps on both Input Gain and Output, symmetric −24 to +24 dB with 0 dB at the top. Drag, wheel and arrow keys use integer detents; exact numeric entry and automation retain 0.1 dB resolution. The legacy Gain Step parameter remains in the parameter list for compatibility but is no longer used. **Output automation compatibility:** the expanded output range changes normalized automation mapping; verify existing sessions and automation before replacing the previous version.
 - **4× fixed oversampling:** polyphase FIR interpolation and decimation, 32 base-rate samples of latency reported to the host. No allocation, locks or UI calls in the DSP path. Efficient control-rate coefficient updates.
-- **Two original UI modes**, selectable and saved with the DAW session: Hardware (anodized navy chassis, realistic directional shading and three original mechanical knob geometries) and Cel Shading (same physical geometry, ink outlines and hard lighting facets). Hardware is the default for new instances; existing theme selections are recalled. The 1820 × 720 editor has five modules, solid navy panels with no halftone texture, concentric knobs, actual parameter scales, labelled two-position toggles, filter-response glyphs, three-position meter selector and illuminated AGC button with a separate green enabled-state pilot LED and the Saturday Audio Solutions logo. Same controls, same audio.
-- **Analog-style moving-coil meter:** amber circular dial, selectable OUT VU, IN VU, or gain reduction. RMS VU approximation calibrated to 0 VU = −18 dBFS RMS, nominal ~300 ms settling; numerical input/output peaks also provided. Not a certified broadcast VU instrument.
+- **Two original UI modes**, selectable and saved with the DAW session. The default 1536 × 591 photographic Hardware panel is the user-approved design: black hardware modules, light brushed EQ, weathered olive-gray HARMONICS faceplate, green VU backlight, original lettering and photographed rotating controls. The four large toggle levers travel strictly left/right. The HPF/EQ/LPF selectors travel vertically. Right-click the footer to select the alternate Cel Shading appearance. Same controls, same audio.
+- **Analog-style moving-coil meter:** green rectangular dial on the Hardware skin, selectable OUT VU, IN VU, or gain reduction. RMS VU approximation calibrated to 0 VU = −18 dBFS RMS, nominal ~300 ms settling. Not a certified broadcast VU instrument.
 - Mono and stereo, 32-bit floating-point processing. Double-precision biquad state; stereo dynamics linkage.
 
-The 0.2.0 [hardware](docs/hardware-preview.png) and [cel shading](docs/cel-shading-preview.png) previews are archived design sketches, not screenshots of the 0.4.0 editor. The 0.5.0 native editor has a graphite faceplate, wider four-band EQ, separate filter row, original 3D-rendered hardware knobs, green VU backlight and module state lamps. The full photographic mockups are separate design concepts, not native screenshots. See [beta test checklist](docs/BETA_TEST.md).
+The 0.2.0 [hardware](docs/hardware-preview.png) and [cel shading](docs/cel-shading-preview.png) previews are archived design sketches. The approved Hardware panel uses the original photographic asset with real control attachments, not a static mockup. Platform CI produces current native editor screenshots and includes them alongside validation logs. See the [design review](docs/PANEL_APPROVAL.md), [beta test checklist](docs/BETA_TEST.md) and [Polish beta checklist](docs/BETA_TEST_PL.md).
 
 ## Builds
 
 | Platform | Plug-in formats | Status |
 | --- | --- | --- |
-| Windows x64 | VST3 | 0.4.0 pluginval passed; 0.5.0 platform CI validation pending |
-| macOS Apple Silicon | Native arm64 AU (.component) only | 0.4.0 native AU compilation and in-process AU smoke tests passed; Apple auval could not discover the AU. 0.5.0 platform validation pending. |
+| Windows x64 | VST3 | 0.5.0 beta: release only after native editor, DSP and pluginval pass |
+| macOS Apple Silicon | Native arm64 AU (.component) only | 0.5.0 beta: release only after native arm64 and signature checks, editor smoke, in-process AU smoke and Apple auval pass. |
 | Windows | AU | Not supported by the format/platform |
 | VST2 | — | Not included |
 
-The build uses C++17, CMake 3.22+ and JUCE 8.0.12 (AGPL option). GitHub Actions builds Windows on each normal push; the GitHub macOS runner can be requested on manual dispatch. The 0.2.0 Windows build passed and produced a VST3 artifact. CircleCI previously built universal test bundles. This beta targets Apple Silicon (arm64) natively, uses bundle discovery, reads CFBundleExecutable, verifies architecture and an ad-hoc signature, archives only the AU bundle, and runs independent native in-process AU load/render and auval gates. CI validators time out explicitly rather than hanging indefinitely; timeouts or failed scans are not counted as passes. Windows now gates the beta on pluginval 1.0.4 at strictness 5. CI logs determine validation status, not the existence of an archive. No commercial signing certificates or notarization credentials are included.
+The build uses C++17, CMake 3.22+ and JUCE 8.0.12 (AGPL option). GitHub Actions builds Windows on each normal push; the standard GitHub macOS runner is requested by the beta build marker or manual dispatch. The 0.2.0 Windows build passed and produced a VST3 artifact. CircleCI previously built universal test bundles. This beta targets Apple Silicon (arm64) natively, uses bundle discovery, reads CFBundleExecutable, verifies architecture and an ad-hoc signature, archives only the AU bundle, and runs independent native in-process AU load/render and auval gates. CI validators time out explicitly rather than hanging indefinitely; timeouts or failed scans are not counted as passes. Windows now gates the beta on pluginval 1.0.4 at strictness 5. CI logs determine validation status, not the existence of an archive. No commercial signing certificates or notarization credentials are included. A prerelease is created only when the DSP, Windows and macOS validation jobs all pass on the approved commit.
 
 ### Optional CircleCI fallback (macOS)
 
