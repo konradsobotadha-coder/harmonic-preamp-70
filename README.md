@@ -10,20 +10,22 @@ A class-A-inspired preamp, four-band proportional-Q equalizer, program-dependent
 
 ## 0.5.0 Beta — downloads and validation
 
+**[Download the official 0.5.0 Beta prerelease](https://github.com/konradsobotadha-coder/harmonic-preamp-70/releases/tag/v0.5.0-beta)**. Published on 31 December 2026 after the same source revision passed both platform validators.
+
 The beta is built from [commit `3866a51`](https://github.com/konradsobotadha-coder/harmonic-preamp-70/commit/3866a513d9f7a4c2eb94ddc4281d5612984e7593). The Windows binary and DSP tests passed on GitHub Actions; the native macOS AU passed on CircleCI using an Apple Silicon runner. The same source revision was tested on both platforms.
 
 | Platform | Beta package | Validation |
 | --- | --- | --- |
-| Windows x64 | [VST3 ZIP (GitHub Actions)](https://github.com/konradsobotadha-coder/harmonic-preamp-70/actions/runs/53039788817/artifacts/18360397589) | PASS — pluginval 1.0.4, strictness 5; native editor smoke |
-| macOS Apple Silicon | [AU ZIP (CircleCI)](https://output.circle-artifacts.com/output/job/3a98fb91-c12a-4705-ad34-fd95d1b5984d/artifacts/0/HP70-macOS-0.5.0-beta-AppleSilicon-AU/HP70-0.5.0-beta-macOS-AppleSilicon-AU.zip) | PASS — Apple `auval` (exit 0, `AU VALIDATION SUCCEEDED`), native editor and in-process render |
+| Windows x64 | [Download VST3 ZIP](https://github.com/konradsobotadha-coder/harmonic-preamp-70/releases/download/v0.5.0-beta/HP70-0.5.0-beta-Windows-x64-VST3.zip) | PASS — pluginval 1.0.4, strictness 5; native editor smoke |
+| macOS Apple Silicon | [Download AU ZIP](https://github.com/konradsobotadha-coder/harmonic-preamp-70/releases/download/v0.5.0-beta/HP70-0.5.0-beta-macOS-AppleSilicon-AU.zip) | PASS — Apple `auval` (exit 0, `AU VALIDATION SUCCEEDED`), native editor and in-process render |
 
 - [GitHub Actions — Windows and DSP validation](https://github.com/konradsobotadha-coder/harmonic-preamp-70/actions/runs/53039788817)
 - [CircleCI — macOS AU validation and artifacts](https://app.circleci.com/pipelines/github/konradsobotadha-coder/harmonic-preamp-70/27/workflows/2e786b86-f1db-4d5e-b30c-82e391289c47/jobs/8/artifacts)
 - [Apple auval log](https://output.circle-artifacts.com/output/job/3a98fb91-c12a-4705-ad34-fd95d1b5984d/artifacts/0/validation/auval.log) · [AU load/render log](https://output.circle-artifacts.com/output/job/3a98fb91-c12a-4705-ad34-fd95d1b5984d/artifacts/0/validation/au-smoke.log)
-- [Corresponding project source ZIP](https://output.circle-artifacts.com/output/job/3a98fb91-c12a-4705-ad34-fd95d1b5984d/artifacts/0/HP70-macOS-0.5.0-beta-AppleSilicon-AU/HP70-corresponding-project-source.zip) (also included in the Windows ZIP).
+- [Corresponding project source ZIP](https://github.com/konradsobotadha-coder/harmonic-preamp-70/releases/download/v0.5.0-beta/HP70-corresponding-project-source.zip) (also included in the Windows ZIP) · [SHA256SUMS.txt](https://github.com/konradsobotadha-coder/harmonic-preamp-70/releases/download/v0.5.0-beta/SHA256SUMS.txt).
 - [Native editor screenshot from the validated macOS build](https://output.circle-artifacts.com/output/job/3a98fb91-c12a-4705-ad34-fd95d1b5984d/artifacts/0/native-editor/native-editor-reference.png)
 
-CI artifacts may expire or require sign-in. See [GitHub Releases](https://github.com/konradsobotadha-coder/harmonic-preamp-70/releases) for persistent release assets when available.
+The prerelease assets above are persistent GitHub Release downloads and have the same SHA-256 digests as the original validated CI ZIPs. CI logs/artifacts may expire or require sign-in. The [publication workflow](https://github.com/konradsobotadha-coder/harmonic-preamp-70/actions/runs/53041319677) independently verified the source revision, GitHub validation results, Apple auval/renderer evidence and both hashes before publishing.
 
 **SHA-256 of the verified beta ZIPs**
 
